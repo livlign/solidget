@@ -27,6 +27,9 @@ GlassTile {
     // Plasma style: Plasma's own controls instead of the themed ones.
     readonly property bool stock: app.nativeStyle
     function tint(a) { return Qt.rgba(pText.r, pText.g, pText.b, a); }
+    // Thin lines between rows, and the card under menus.
+    readonly property color pLine: tint(0.12)
+    readonly property color menuColor: Qt.tint(app.look.body, tint(0.04))
 
     property int tab: 0
 
@@ -53,38 +56,46 @@ GlassTile {
         Layout.fillWidth: true
     }
 
-    // A titled group on a soft card.
+    // A group of rows under a small muted title, closed by a thin line.
+    // No card: the lines between rows do the grouping. Give it a border
+    // (the update notice does) and it becomes a padded box instead.
     component Section: Rectangle {
         id: sec
         property string title
         property string hint
         default property alias content: inner.data
+        readonly property bool boxed: border.width > 0
         Layout.fillWidth: true
-        implicitHeight: secCol.implicitHeight + panel.gap * 2
+        implicitHeight: secCol.implicitHeight + (boxed ? panel.gap * 2 : 0)
         radius: panel.pRadius
-        // Plasma style: plain groups on the dialog, like a settings page.
-        color: panel.stock ? "transparent" : panel.tint(0.045)
-        border.width: panel.pSharp ? panel.pBorder : 0
-        border.color: panel.tint(0.1)
+        color: "transparent"
+        border.width: 0
+        border.color: panel.pLine
         ColumnLayout {
             id: secCol
             anchors.fill: parent
-            anchors.margins: panel.gap
+            anchors.margins: sec.boxed ? panel.gap : 0
             spacing: Kirigami.Units.smallSpacing
             PlasmaComponents.Label {
                 textFormat: Text.PlainText
                 text: sec.title
                 visible: text !== ""
                 color: panel.pText
+                opacity: 0.62
                 font.family: panel.pFont || Kirigami.Theme.defaultFont.family
-                font.weight: Font.DemiBold
+                font.pointSize: Kirigami.Theme.smallFont.pointSize
             }
             Hint { visible: sec.hint !== ""; text: sec.hint }
             ColumnLayout {
                 id: inner
                 Layout.fillWidth: true
-                Layout.topMargin: Kirigami.Units.smallSpacing
                 spacing: Kirigami.Units.smallSpacing
+            }
+            Rectangle {
+                visible: !sec.boxed
+                Layout.fillWidth: true
+                implicitHeight: 1
+                color: panel.pLine
             }
         }
     }
@@ -93,7 +104,8 @@ GlassTile {
     // where theme colors are the system's) and our own drawn ones, which can
     // wear any theme. Each is a small wrapper that loads one or the other.
 
-    // Button; `checked` (set by binding) or `primary` fills it with the accent.
+    // Button, outlined. `primary` fills it with the accent (Done only);
+    // `checked` (set by binding) outlines it in the accent.
     component SButton: Item {
         id: sb
         property string text
@@ -137,7 +149,7 @@ GlassTile {
             id: sbOwn
             QQC2.AbstractButton {
                 id: b
-                readonly property bool filled: sb.checked || sb.primary
+                readonly property bool filled: sb.primary
                 text: sb.text
                 hoverEnabled: true
                 padding: Kirigami.Units.smallSpacing * 1.4
@@ -152,9 +164,9 @@ GlassTile {
                 background: Rectangle {
                     radius: panel.pRadius
                     color: b.filled ? (b.hovered ? Qt.lighter(panel.pAccent, 1.12) : panel.pAccent)
-                                    : panel.tint(b.hovered ? 0.14 : 0.06)
-                    border.width: panel.pBorder
-                    border.color: b.filled ? Qt.darker(panel.pAccent, 1.35) : panel.tint(0.14)
+                                    : panel.tint(b.hovered ? 0.08 : 0)
+                    border.width: sb.checked && !b.filled ? Math.max(2, panel.pBorder) : panel.pBorder
+                    border.color: b.filled ? Qt.darker(panel.pAccent, 1.35) : sb.checked ? panel.pAccent : panel.tint(0.2)
                 }
                 contentItem: RowLayout {
                     spacing: Kirigami.Units.smallSpacing
@@ -173,7 +185,7 @@ GlassTile {
                         text: b.text
                         color: b.filled ? panel.pOnAccent : panel.pText
                         font.family: panel.pFont || Kirigami.Theme.defaultFont.family
-                        font.weight: b.filled ? Font.DemiBold : Font.Normal
+                        font.weight: b.filled || sb.checked ? Font.DemiBold : Font.Normal
                         elide: Text.ElideRight
                     }
                     Item { Layout.fillWidth: true; visible: b.text !== "" }
@@ -267,9 +279,9 @@ GlassTile {
             Rectangle {
                 implicitHeight: Kirigami.Units.gridUnit * 1.9
                 radius: panel.pRadius
-                color: panel.tint(input.activeFocus ? 0.12 : 0.06)
+                color: panel.tint(input.activeFocus ? 0.06 : 0)
                 border.width: panel.pBorder
-                border.color: input.activeFocus ? panel.pAccent : panel.tint(0.16)
+                border.color: input.activeFocus ? panel.pAccent : panel.tint(0.2)
                 TextInput {
                     id: input
                     anchors.fill: parent
@@ -298,12 +310,18 @@ GlassTile {
         }
     }
 
-    // Pick one of a few options side by side (also the panel's tabs).
+    // Pick one of a few options: the current one, and a small menu of them
+    // all. Plasma style: Plasma's own dropdown.
     component Segmented: Item {
         id: seg
         property var options: []      // [{ value, text }]
         property var current
         signal picked(var value)
+        readonly property int currentIndex: {
+            for (var i = 0; i < options.length; i++)
+                if (options[i].value === current) return i;
+            return -1;
+        }
         implicitWidth: segLoader.implicitWidth
         implicitHeight: segLoader.implicitHeight
         Loader {
@@ -313,60 +331,48 @@ GlassTile {
         }
         Component {
             id: segStock
-            RowLayout {
-                spacing: Kirigami.Units.smallSpacing
-                Repeater {
-                    model: seg.options
-                    PlasmaComponents.ToolButton {
-                        required property var modelData
-                        Layout.fillWidth: true
-                        text: modelData.text
-                        // Shown as checked by binding; clicking never un-checks it.
-                        checked: seg.current === modelData.value
-                        onClicked: seg.picked(modelData.value)
-                    }
-                }
+            PlasmaComponents.ComboBox {
+                model: seg.options
+                textRole: "text"
+                currentIndex: seg.currentIndex
+                onActivated: (i) => seg.picked(seg.options[i].value)
             }
         }
         Component {
             id: segOwn
-            Rectangle {
-                implicitHeight: Kirigami.Units.gridUnit * 1.8
-                implicitWidth: segRow.implicitWidth + 6
-                radius: panel.pRadius
-                color: panel.tint(0.07)
-                border.width: panel.pBorder
-                border.color: panel.tint(0.12)
-                RowLayout {
-                    id: segRow
-                    anchors.fill: parent
-                    anchors.margins: 3
-                    spacing: 2
+            QQC2.AbstractButton {
+                id: segBtn
+                hoverEnabled: true
+                padding: Kirigami.Units.smallSpacing
+                leftPadding: Kirigami.Units.smallSpacing * 2
+                implicitHeight: Kirigami.Units.gridUnit * 1.7
+                Accessible.role: Accessible.ComboBox
+                Accessible.name: seg.currentIndex >= 0 ? seg.options[seg.currentIndex].text : ""
+                onClicked: segPop.opened ? segPop.close() : segPop.open()
+                background: Rectangle {
+                    radius: panel.pRadius
+                    color: panel.tint(segBtn.hovered || segPop.opened ? 0.08 : 0)
+                }
+                contentItem: RowLayout {
+                    spacing: Kirigami.Units.smallSpacing
+                    PlasmaComponents.Label {
+                        textFormat: Text.PlainText
+                        text: seg.currentIndex >= 0 ? seg.options[seg.currentIndex].text : ""
+                        color: panel.pText
+                        font.family: panel.pFont || Kirigami.Theme.defaultFont.family
+                    }
+                    Chevron { open: segPop.opened }
+                }
+                MenuPopup {
+                    id: segPop
+                    anchor: segBtn
                     Repeater {
                         model: seg.options
-                        QQC2.AbstractButton {
-                            id: opt
+                        MenuRow {
                             required property var modelData
-                            readonly property bool on: seg.current === modelData.value
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            hoverEnabled: true
-                            leftPadding: Kirigami.Units.largeSpacing
-                            rightPadding: Kirigami.Units.largeSpacing
-                            onClicked: seg.picked(modelData.value)
-                            background: Rectangle {
-                                radius: panel.pSharp ? 0 : panel.pRadius - 2
-                                color: opt.on ? panel.pAccent : opt.hovered ? panel.tint(0.1) : "transparent"
-                            }
-                            contentItem: PlasmaComponents.Label {
-                                text: opt.modelData.text
-                                horizontalAlignment: Text.AlignHCenter
-                                verticalAlignment: Text.AlignVCenter
-                                color: opt.on ? panel.pOnAccent : panel.pText
-                                font.family: panel.pFont || Kirigami.Theme.defaultFont.family
-                                font.weight: opt.on ? Font.DemiBold : Font.Normal
-                                elide: Text.ElideRight
-                            }
+                            text: modelData.text
+                            checked: seg.current === modelData.value
+                            onClicked: { segPop.close(); seg.picked(modelData.value); }
                         }
                     }
                 }
@@ -374,24 +380,177 @@ GlassTile {
         }
     }
 
-    // "Label ...... [control]" row.
-    component SettingRow: RowLayout {
+    // The small ▾ after a value that opens a menu.
+    component Chevron: Kirigami.Icon {
+        property bool open: false
+        source: open ? "go-up" : "go-down"
+        color: panel.pText
+        opacity: 0.55
+        isMask: true
+        Layout.preferredWidth: Kirigami.Units.iconSizes.small * 0.75
+        Layout.preferredHeight: Kirigami.Units.iconSizes.small * 0.75
+    }
+
+    // A menu that drops from under its button, right edges lined up, and
+    // stays inside the window.
+    component MenuPopup: QQC2.Popup {
+        id: mp
+        property Item anchor
+        default property alias content: mpCol.data
+        y: anchor ? anchor.height + 2 : 0
+        x: anchor ? anchor.width - width : 0
+        margins: Kirigami.Units.smallSpacing
+        padding: Kirigami.Units.smallSpacing / 2
+        width: Math.max(anchor ? anchor.width : 0, Kirigami.Units.gridUnit * 7, mpCol.implicitWidth + padding * 2)
+        background: Rectangle {
+            radius: panel.pRadius
+            color: panel.menuColor
+            border.width: panel.pBorder
+            border.color: panel.tint(0.2)
+        }
+        contentItem: ColumnLayout {
+            id: mpCol
+            spacing: 0
+        }
+    }
+
+    // One choice in a menu; the one that's on gets a check.
+    component MenuRow: QQC2.AbstractButton {
+        id: mr
+        hoverEnabled: true
+        Layout.fillWidth: true
+        padding: Kirigami.Units.smallSpacing
+        leftPadding: Kirigami.Units.smallSpacing * 2
+        implicitHeight: Kirigami.Units.gridUnit * 1.6
+        Accessible.role: Accessible.MenuItem
+        Accessible.name: text
+        background: Rectangle {
+            radius: panel.pRadius
+            color: panel.tint(mr.hovered ? 0.08 : 0)
+        }
+        contentItem: RowLayout {
+            spacing: Kirigami.Units.smallSpacing * 2
+            PlasmaComponents.Label {
+                textFormat: Text.PlainText
+                text: mr.text
+                color: panel.pText
+                font.family: panel.pFont || Kirigami.Theme.defaultFont.family
+                font.weight: mr.checked ? Font.DemiBold : Font.Normal
+                Layout.fillWidth: true
+            }
+            Kirigami.Icon {
+                source: "checkmark"
+                color: panel.pAccent
+                isMask: true
+                opacity: mr.checked ? 1 : 0
+                Layout.preferredWidth: Kirigami.Units.iconSizes.small
+                Layout.preferredHeight: Kirigami.Units.iconSizes.small
+            }
+        }
+    }
+
+    // The panel's tabs: words spread evenly over a thin line; the open one
+    // in full ink with the accent under it.
+    component Tabs: Item {
+        id: tabs
+        property var options: []
+        property var current
+        signal picked(var value)
+        implicitHeight: tabRow.implicitHeight
+        Rectangle {
+            anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+            height: 1
+            color: panel.pLine
+        }
+        RowLayout {
+            id: tabRow
+            anchors { left: parent.left; right: parent.right }
+            spacing: 0
+            Repeater {
+                model: tabs.options
+                QQC2.AbstractButton {
+                    id: tb
+                    required property var modelData
+                    readonly property bool on: tabs.current === modelData.value
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 1     // equal widths, whatever the words
+                    hoverEnabled: true
+                    padding: 0
+                    implicitHeight: Kirigami.Units.gridUnit * 2.1
+                    Accessible.role: Accessible.PageTab
+                    Accessible.name: modelData.text
+                    onClicked: tabs.picked(modelData.value)
+                    background: Item {
+                        Rectangle {
+                            anchors.fill: parent
+                            anchors.bottomMargin: 2
+                            radius: panel.pRadius
+                            color: panel.tint(tb.hovered && !tb.on ? 0.06 : 0)
+                        }
+                        Rectangle {
+                            visible: tb.on
+                            anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter }
+                            width: Math.min(parent.width - Kirigami.Units.smallSpacing * 2, tbLabel.implicitWidth + Kirigami.Units.largeSpacing * 2)
+                            height: 2
+                            radius: panel.pSharp ? 0 : 1
+                            color: panel.pAccent
+                        }
+                    }
+                    contentItem: PlasmaComponents.Label {
+                        id: tbLabel
+                        textFormat: Text.PlainText
+                        text: tb.modelData.text
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                        color: panel.pText
+                        opacity: tb.on ? 1 : tb.hovered ? 0.85 : 0.6
+                        font.family: panel.pFont || Kirigami.Theme.defaultFont.family
+                        font.weight: tb.on ? Font.DemiBold : Font.Normal
+                        elide: Text.ElideRight
+                    }
+                }
+            }
+        }
+    }
+
+    // "Label ...... [control]" row, with a thin line above it.
+    component SettingRow: Item {
         id: srow
         property string label
         property string hint
+        property bool line: true
         default property alias control: slot.data
         Layout.fillWidth: true
-        spacing: panel.gap
-        ColumnLayout {
-            Layout.fillWidth: true
-            spacing: 0
-            PlasmaComponents.Label { textFormat: Text.PlainText; text: srow.label; color: panel.pText; Layout.fillWidth: true; elide: Text.ElideRight }
-            Hint { visible: srow.hint !== ""; text: srow.hint }
+        implicitWidth: srowLay.implicitWidth
+        implicitHeight: Math.max(srowLay.implicitHeight + Kirigami.Units.smallSpacing * 3, Kirigami.Units.gridUnit * 2.2)
+        Rectangle {
+            visible: srow.line
+            anchors { left: parent.left; right: parent.right; top: parent.top }
+            height: 1
+            color: panel.pLine
         }
-        Item {
-            id: slot
-            implicitWidth: childrenRect.width
-            implicitHeight: childrenRect.height
+        RowLayout {
+            id: srowLay
+            anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter }
+            spacing: panel.gap
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 0
+                PlasmaComponents.Label {
+                    textFormat: Text.PlainText
+                    text: srow.label
+                    color: panel.pText
+                    font.family: panel.pFont || Kirigami.Theme.defaultFont.family
+                    Layout.fillWidth: true
+                    elide: Text.ElideRight
+                }
+                Hint { visible: srow.hint !== ""; text: srow.hint }
+            }
+            Item {
+                id: slot
+                implicitWidth: childrenRect.width
+                implicitHeight: childrenRect.height
+            }
         }
     }
 
@@ -579,46 +738,181 @@ GlassTile {
         }
     }
 
-    // A picture of a look with its name under it; picks it when clicked.
-    component LookThumb: QQC2.AbstractButton {
-        id: thumb
-        property string styleKey
-        property string themeKey
-        property string tip
+    // A dropdown whose choices come with a picture: a look or style as a
+    // tiny board, colors as a swatch. Any number fit; the list scrolls.
+    // items: [{ key, name, hint, styleKey, themeKey }], or { header: "Dark" }
+    // for a heading inside the list.
+    component Picker: QQC2.AbstractButton {
+        id: pk
+        property var items: []
+        property string currentKey: ""
+        property string emptyText: ""
+        property bool swatches: false      // colors: a swatch, not a board
+        property bool plain: false         // just names
+        signal picked(var item)
+        readonly property int currentIndex: {
+            for (var i = 0; i < items.length; i++)
+                if (!items[i].header && items[i].key === currentKey) return i;
+            return -1;
+        }
+        readonly property var current: currentIndex >= 0 ? items[currentIndex] : null
         hoverEnabled: true
-        Layout.fillWidth: true
-        Layout.preferredWidth: 1     // equal columns, whatever the names
-        implicitHeight: Kirigami.Units.gridUnit * 3.7
         padding: Kirigami.Units.smallSpacing
-        Accessible.name: thumb.text
-        QQC2.ToolTip.text: thumb.tip
-        QQC2.ToolTip.visible: thumb.tip !== "" && hovered
-        QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
+        leftPadding: Kirigami.Units.smallSpacing * 2
+        implicitHeight: Kirigami.Units.gridUnit * 1.7
+        implicitWidth: Math.min(Kirigami.Units.gridUnit * 13, pkRow.implicitWidth + leftPadding + rightPadding)
+        Accessible.role: Accessible.ComboBox
+        Accessible.name: current ? current.name : emptyText
+        onClicked: pkPop.opened ? pkPop.close() : pkPop.open()
         background: Rectangle {
             radius: panel.pRadius
-            color: thumb.checked ? Qt.rgba(panel.pAccent.r, panel.pAccent.g, panel.pAccent.b, 0.16)
-                 : panel.tint(thumb.hovered ? 0.08 : 0)
-            border.width: thumb.checked ? 2 : 0
-            border.color: panel.pAccent
+            color: panel.tint(pk.hovered || pkPop.opened ? 0.08 : 0)
         }
-        contentItem: ColumnLayout {
+        contentItem: RowLayout {
+            id: pkRow
             spacing: Kirigami.Units.smallSpacing
-            Preview {
-                styleKey: thumb.styleKey
-                themeKey: thumb.themeKey
+            PickFace {
+                item: pk.current
+                plain: pk.plain
+                swatches: pk.swatches
+                emptyText: pk.emptyText
                 Layout.fillWidth: true
-                Layout.fillHeight: true
             }
-            PlasmaComponents.Label {
-                textFormat: Text.PlainText
-                text: thumb.text
-                color: panel.pText
-                font.family: panel.pFont || Kirigami.Theme.defaultFont.family
-                font.pointSize: Kirigami.Theme.smallFont.pointSize
-                font.weight: thumb.checked ? Font.DemiBold : Font.Normal
-                horizontalAlignment: Text.AlignHCenter
-                elide: Text.ElideRight
-                Layout.fillWidth: true
+            Chevron { open: pkPop.opened }
+        }
+        QQC2.Popup {
+            id: pkPop
+            y: pk.height + 2
+            x: pk.width - width
+            width: Kirigami.Units.gridUnit * 13
+            height: Math.min(pkList.contentHeight + padding * 2, Kirigami.Units.gridUnit * 20)
+            margins: Kirigami.Units.smallSpacing    // stays inside the window
+            padding: Kirigami.Units.smallSpacing / 2
+            onOpened: if (pk.currentIndex >= 0) pkList.positionViewAtIndex(pk.currentIndex, ListView.Contain)
+            background: Rectangle {
+                radius: panel.pRadius
+                color: panel.menuColor
+                border.width: panel.pBorder
+                border.color: panel.tint(0.2)
+            }
+            contentItem: ListView {
+                id: pkList
+                clip: true
+                model: pk.items
+                boundsBehavior: Flickable.StopAtBounds
+                QQC2.ScrollBar.vertical: PlasmaComponents.ScrollBar { visible: pkList.contentHeight > pkList.height }
+                delegate: QQC2.AbstractButton {
+                    id: row
+                    required property var modelData
+                    readonly property bool isHead: modelData.header !== undefined
+                    readonly property bool isCurrent: !isHead && modelData.key === pk.currentKey
+                    width: ListView.view.width - (pkList.contentHeight > pkList.height ? Kirigami.Units.largeSpacing : 0)
+                    enabled: !isHead
+                    hoverEnabled: true
+                    padding: Kirigami.Units.smallSpacing
+                    leftPadding: Kirigami.Units.smallSpacing * 2
+                    implicitHeight: isHead ? headLabel.implicitHeight + Kirigami.Units.smallSpacing * 2.5
+                                           : Kirigami.Units.gridUnit * 1.8
+                    Accessible.role: Accessible.MenuItem
+                    Accessible.name: isHead ? modelData.header : modelData.name
+                    QQC2.ToolTip.text: !isHead && modelData.hint ? modelData.hint : ""
+                    QQC2.ToolTip.visible: hovered && QQC2.ToolTip.text !== ""
+                    QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
+                    onClicked: { pkPop.close(); pk.picked(modelData); }
+                    background: Rectangle {
+                        visible: !row.isHead
+                        radius: panel.pRadius
+                        color: panel.tint(row.hovered ? 0.08 : 0)
+                    }
+                    contentItem: Item {
+                        PlasmaComponents.Label {
+                            id: headLabel
+                            visible: row.isHead
+                            anchors.left: parent.left
+                            anchors.bottom: parent.bottom
+                            textFormat: Text.PlainText
+                            text: row.isHead ? row.modelData.header : ""
+                            color: panel.pText
+                            opacity: 0.62
+                            font.pointSize: Kirigami.Theme.smallFont.pointSize
+                        }
+                        PickFace {
+                            visible: !row.isHead
+                            anchors.fill: parent
+                            item: row.isHead ? null : row.modelData
+                            plain: pk.plain
+                            swatches: pk.swatches
+                            checked: row.isCurrent
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // One choice in a Picker: its tiny picture and its name.
+    component PickFace: RowLayout {
+        id: pf
+        property var item: null
+        property bool swatches: false
+        property bool plain: false
+        property bool checked: false
+        property string emptyText: ""
+        spacing: Kirigami.Units.smallSpacing * 2
+        Preview {
+            visible: !pf.plain && !pf.swatches && pf.item !== null
+            styleKey: pf.item && pf.item.styleKey ? pf.item.styleKey : "glass"
+            themeKey: pf.item && pf.item.themeKey ? pf.item.themeKey : "plasma"
+            Layout.preferredWidth: Kirigami.Units.gridUnit * 1.7
+            Layout.preferredHeight: Kirigami.Units.gridUnit * 1.2
+        }
+        Swatch {
+            visible: !pf.plain && pf.swatches && pf.item !== null
+            themeKey: pf.swatches && pf.item ? pf.item.key : "plasma"
+            Layout.preferredWidth: Kirigami.Units.gridUnit * 2.1
+            Layout.preferredHeight: Kirigami.Units.gridUnit * 1.1
+        }
+        PlasmaComponents.Label {
+            textFormat: Text.PlainText
+            text: pf.item ? pf.item.name : pf.emptyText
+            color: panel.pText
+            font.family: panel.pFont || Kirigami.Theme.defaultFont.family
+            font.weight: pf.checked ? Font.DemiBold : Font.Normal
+            elide: Text.ElideRight
+            Layout.fillWidth: true
+        }
+        Kirigami.Icon {
+            visible: pf.checked
+            source: "checkmark"
+            color: panel.pAccent
+            isMask: true
+            Layout.preferredWidth: Kirigami.Units.iconSizes.small
+            Layout.preferredHeight: Kirigami.Units.iconSizes.small
+        }
+    }
+
+    // A theme's card with dots of its first colors, like paint drops.
+    component Swatch: Rectangle {
+        id: sw
+        property string themeKey: "plasma"
+        readonly property var th: Palette.THEMES[themeKey]
+        radius: panel.pRadius
+        color: th.body || panel.app.plasmaBody
+        border.width: 1
+        border.color: panel.tint(0.15)
+        Row {
+            anchors.centerIn: parent
+            spacing: -Kirigami.Units.gridUnit * 0.15
+            Repeater {
+                model: ["cpu", "gpu", "memory", "processes"]
+                Rectangle {
+                    required property string modelData
+                    width: Kirigami.Units.gridUnit * 0.7; height: width
+                    radius: panel.pSharp ? 0 : width / 2
+                    color: panel.app.accentPair(sw.themeKey, modelData)[0]
+                    border.width: 1
+                    border.color: sw.color
+                }
             }
         }
     }
@@ -634,8 +928,9 @@ GlassTile {
         QQC2.ScrollBar.vertical: PlasmaComponents.ScrollBar { visible: page.contentHeight > page.height }
         ColumnLayout {
             id: col
-            width: page.width - (page.contentHeight > page.height ? Kirigami.Units.largeSpacing : 0)
-            spacing: panel.gap
+            // Clear of the scrollbar, so switches at the right edge show.
+            width: page.width - (page.contentHeight > page.height ? Kirigami.Units.gridUnit * 1.4 : 0)
+            spacing: panel.gap * 1.6
         }
     }
 
@@ -648,24 +943,16 @@ GlassTile {
         // Header
         RowLayout {
             Layout.fillWidth: true
-            Kirigami.Icon {
-                source: "configure"
-                color: panel.pAccent
-                isMask: true
-                Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
-                Layout.preferredHeight: Kirigami.Units.iconSizes.smallMedium
-            }
             PlasmaComponents.Label {
                 textFormat: Text.PlainText
                 text: i18n("Settings")
                 color: panel.pText
                 font.family: panel.pFont || Kirigami.Theme.defaultFont.family
-                font.pixelSize: Kirigami.Theme.defaultFont.pixelSize * 1.35
+                font.pixelSize: Kirigami.Theme.defaultFont.pixelSize * 1.15
                 font.weight: Font.DemiBold
                 Layout.fillWidth: true
             }
             SButton {
-                iconName: "dialog-ok-apply"
                 text: i18n("Done")
                 primary: true
                 onClicked: panel.app.showSettings = false
@@ -682,6 +969,7 @@ GlassTile {
             border.color: panel.pAccent
             readonly property string upgradeCommand: "sudo dnf upgrade solidget"   // guard: text only
             SettingRow {
+                line: false
                 label: i18n("Solidget %1 is out", panel.app.latestVersion)
                 hint: panel.app.systemInstall
                     ? i18n("You have %1. Your package manager updates it: %2", panel.app.version, updateBanner.upgradeCommand)
@@ -703,7 +991,6 @@ GlassTile {
                     // are none to show.
                     SButton {
                         text: i18n("What's new")
-                        primary: !updateBanner.notesOpen
                         checked: updateBanner.notesOpen
                         onClicked: if (panel.app.updateNotes.length) updateBanner.notesOpen = !updateBanner.notesOpen
                                    else panel.app.openReleases()
@@ -746,7 +1033,7 @@ GlassTile {
         }
 
         // Tabs
-        Segmented {
+        Tabs {
             Layout.fillWidth: true
             options: [
                 { value: 0, text: i18n("Look") },
@@ -775,319 +1062,163 @@ GlassTile {
                             return Palette.LOOKS[i];
                     return null;
                 }
-                // Grid columns for the thumbnails: as many as fit.
-                readonly property int thumbColumns: Math.max(3, Math.min(6, Math.floor(width / (Kirigami.Units.gridUnit * 5.4))))
-                // Light or dark only: shared by the looks and the colors.
-                function shown(themeKey) {
-                    var d = Palette.THEMES[themeKey].dark;
-                    return themeFilter === "all" || d === null || d === (themeFilter === "dark");
+                // Choices for the dropdowns, with Light and Dark headings.
+                // Follow Plasma goes first: it's light or dark with the system.
+                function grouped(list, themeOf) {
+                    var out = [], heads = { light: i18n("Light"), dark: i18n("Dark") }, last = "";
+                    Palette.byLightness(list, panel.app.plasmaBody.toString()).forEach(function (it) {
+                        var d = Palette.THEMES[themeOf(it)].dark;
+                        var g = d === null ? "" : d ? "dark" : "light";
+                        if (g !== "" && g !== last) out.push({ header: heads[g] });
+                        last = g || last;
+                        out.push(it);
+                    });
+                    var follow = out.filter(function (it) { return !it.header && Palette.THEMES[themeOf(it)].dark === null; });
+                    return follow.concat(out.filter(function (it) { return it.header || Palette.THEMES[themeOf(it)].dark !== null; }));
                 }
-                property bool mixOpen: currentLook === null
-                property string themeFilter: "all"
-
-                // What's on now, big, with a way to try something new.
-                Section {
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: panel.gap
-                        Preview {
-                            styleKey: panel.app.styleId
-                            themeKey: panel.app.themeId
-                            Layout.preferredWidth: Kirigami.Units.gridUnit * 6
-                            Layout.preferredHeight: Kirigami.Units.gridUnit * 4.5
-                        }
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: Kirigami.Units.smallSpacing
-                            PlasmaComponents.Label {
-                                textFormat: Text.PlainText
-                                text: lookPage.currentLook ? lookPage.currentLook.name : i18n("Your own mix")
-                                color: panel.pText
-                                font.family: panel.pFont || Kirigami.Theme.defaultFont.family
-                                font.pixelSize: Kirigami.Theme.defaultFont.pixelSize * 1.3
-                                font.weight: Font.DemiBold
-                                Layout.fillWidth: true
-                                elide: Text.ElideRight
-                            }
-                            Hint {
-                                text: panel.app.nativeStyle ? Palette.STYLES.plasma.hint
-                                    : i18n("%1 style, %2 colors", Palette.STYLES[panel.app.styleId].name, Palette.THEMES[panel.app.themeId].name)
-                            }
-                            SButton {
-                                iconName: "roll"
-                                text: i18n("Surprise me")
-                                tip: i18n("Wear a random style with random colors")
-                                onClicked: {
-                                    var styles = Palette.STYLE_ORDER.filter(function (k) { return k !== "plasma" && k !== panel.app.styleId; });
-                                    var themes = Palette.THEME_ORDER.filter(function (k) { return k !== "plasma" && k !== panel.app.themeId; });
-                                    panel.app.applyLook(styles[Math.floor(Math.random() * styles.length)],
-                                                        themes[Math.floor(Math.random() * themes.length)]);
-                                }
-                            }
-                        }
+                readonly property var lookItems: grouped(Palette.LOOKS.map(function (l) {
+                    return { key: l.style + ":" + l.theme, name: l.name, styleKey: l.style, themeKey: l.theme, theme: l.theme,
+                             hint: i18n("%1 style, %2 colors", Palette.STYLES[l.style].name, Palette.THEMES[l.theme].name) };
+                }), function (it) { return it.theme; })
+                readonly property var styleItems: Palette.STYLE_ORDER.map(function (k) {
+                    // Each style shown in the colors it would get.
+                    return { key: k, name: Palette.STYLES[k].name, hint: Palette.STYLES[k].hint, styleKey: k,
+                             themeKey: Palette.STYLES[k].plasmaFrame ? "plasma" : panel.app.themeSetting };
+                })
+                readonly property var colorItems: grouped(Palette.THEME_ORDER.map(function (k) {
+                    var dots = Palette.THEMES[k].dark === null ? i18n("Your system's colors and accent") : "";
+                    return { key: k, theme: k, name: Palette.THEMES[k].name, hint: dots };
+                }), function (it) { return it.theme; })
+                // What's on now, with a way to try something new.
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: panel.gap
+                    Preview {
+                        styleKey: panel.app.styleId
+                        themeKey: panel.app.themeId
+                        Layout.preferredWidth: Kirigami.Units.gridUnit * 5
+                        Layout.preferredHeight: Kirigami.Units.gridUnit * 3.5
                     }
-                }
-
-                Section {
-                    // Title and the light/dark filter on one line, so the
-                    // grid starts right away.
-                    RowLayout {
-                        Layout.fillWidth: true
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 0
-                            PlasmaComponents.Label {
-                                textFormat: Text.PlainText
-                                text: i18n("Ready-made looks")
-                                color: panel.pText
-                                font.family: panel.pFont || Kirigami.Theme.defaultFont.family
-                                font.weight: Font.DemiBold
-                            }
-                            Hint { text: i18n("A style and colors that go together.") }
-                        }
-                        Segmented {
-                            options: [
-                                { value: "all", text: i18n("All") },
-                                { value: "light", text: i18n("Light") },
-                                { value: "dark", text: i18n("Dark") }
-                            ]
-                            current: lookPage.themeFilter
-                            onPicked: (v) => lookPage.themeFilter = v
-                        }
-                    }
-                    GridLayout {
-                        Layout.fillWidth: true
-                        columns: lookPage.thumbColumns
-                        columnSpacing: Kirigami.Units.smallSpacing
-                        rowSpacing: Kirigami.Units.smallSpacing
-                        Repeater {
-                            model: Palette.byLightness(Palette.LOOKS, panel.app.plasmaBody.toString())
-                                .filter(function (l) { return lookPage.shown(l.theme); })
-                            LookThumb {
-                                required property var modelData
-                                text: modelData.name
-                                tip: i18n("%1 style, %2 colors", Palette.STYLES[modelData.style].name, Palette.THEMES[modelData.theme].name)
-                                styleKey: modelData.style
-                                themeKey: modelData.theme
-                                checked: panel.app.styleId === modelData.style && panel.app.themeId === modelData.theme
-                                onClicked: panel.app.applyLook(modelData.style, modelData.theme)
-                            }
-                        }
-                    }
-                }
-
-                // Style and colors picked apart. Folded away while a
-                // ready-made look is on, so the page stays short.
-                Section {
-                    SettingRow {
-                        label: i18n("Mix your own")
-                        hint: i18n("Any style with any colors.")
-                        SButton {
-                            text: lookPage.mixOpen ? i18n("Hide") : i18n("Show")
-                            iconName: lookPage.mixOpen ? "go-up" : "go-down"
-                            onClicked: lookPage.mixOpen = !lookPage.mixOpen
-                        }
-                    }
-
                     ColumnLayout {
-                        visible: lookPage.mixOpen
                         Layout.fillWidth: true
-                        Layout.topMargin: Kirigami.Units.smallSpacing
-                        spacing: Kirigami.Units.smallSpacing
-
+                        spacing: 0
                         PlasmaComponents.Label {
                             textFormat: Text.PlainText
-                            text: i18n("Style")
+                            text: lookPage.currentLook ? lookPage.currentLook.name : i18n("Your own mix")
                             color: panel.pText
                             font.family: panel.pFont || Kirigami.Theme.defaultFont.family
+                            font.pixelSize: Kirigami.Theme.defaultFont.pixelSize * 1.25
                             font.weight: Font.DemiBold
-                        }
-                        GridLayout {
                             Layout.fillWidth: true
-                            columns: lookPage.thumbColumns
-                            columnSpacing: Kirigami.Units.smallSpacing
-                            rowSpacing: Kirigami.Units.smallSpacing
-                            Repeater {
-                                model: Palette.STYLE_ORDER
-                                LookThumb {
-                                    required property string modelData
-                                    text: Palette.STYLES[modelData].name
-                                    tip: Palette.STYLES[modelData].hint
-                                    styleKey: modelData
-                                    // Each style shown in the colors it would get.
-                                    themeKey: Palette.STYLES[modelData].plasmaFrame ? "plasma" : panel.app.themeSetting
-                                    checked: panel.app.styleId === modelData
-                                    onClicked: Plasmoid.configuration.style = modelData
-                                }
-                            }
+                            elide: Text.ElideRight
                         }
-                        Hint { text: Palette.STYLES[panel.app.styleId].hint }
+                        Hint {
+                            text: panel.app.nativeStyle ? Palette.STYLES.plasma.hint
+                                : i18n("%1 style with %2 colors", Palette.STYLES[panel.app.styleId].name, Palette.THEMES[panel.app.themeId].name)
+                        }
+                    }
+                    SButton {
+                        text: i18n("Random")
+                        tip: i18n("Wear a random style with random colors")
+                        onClicked: {
+                            var styles = Palette.STYLE_ORDER.filter(function (k) { return k !== "plasma" && k !== panel.app.styleId; });
+                            var themes = Palette.THEME_ORDER.filter(function (k) { return k !== "plasma" && k !== panel.app.themeId; });
+                            panel.app.applyLook(styles[Math.floor(Math.random() * styles.length)],
+                                                themes[Math.floor(Math.random() * themes.length)]);
+                        }
+                    }
+                }
 
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Layout.topMargin: panel.gap
-                            PlasmaComponents.Label {
-                                textFormat: Text.PlainText
-                                text: i18n("Colors")
-                                color: panel.pText
-                                font.family: panel.pFont || Kirigami.Theme.defaultFont.family
-                                font.weight: Font.DemiBold
-                                Layout.fillWidth: true
-                            }
+                Section {
+                    SettingRow {
+                        label: i18n("Ready-made look")
+                        Picker {
+                            items: lookPage.lookItems
+                            currentKey: lookPage.currentLook ? lookPage.currentLook.style + ":" + lookPage.currentLook.theme : ""
+                            emptyText: i18n("None, mixed by hand")
+                            onPicked: (it) => panel.app.applyLook(it.styleKey, it.themeKey)
+                        }
+                    }
+                    SettingRow {
+                        label: i18n("Style")
+                        Picker {
+                            items: lookPage.styleItems
+                            currentKey: panel.app.styleId
+                            onPicked: (it) => Plasmoid.configuration.style = it.key
+                        }
+                    }
+                    SettingRow {
+                        label: i18n("Colors")
+                        hint: panel.app.nativeStyle ? i18n("The Plasma style uses your system's colors. Pick another style to use these.") : ""
+                        Picker {
+                            enabled: !panel.app.nativeStyle
+                            opacity: enabled ? 1 : 0.5
+                            swatches: true
+                            items: lookPage.colorItems
+                            currentKey: panel.app.themeSetting
+                            onPicked: (it) => Plasmoid.configuration.theme = it.key
+                        }
+                    }
+                }
+
+                // The cards under any style (Bento with square, solid cards,
+                // Glass without shadows…). Default keeps what the style has.
+                Section {
+                    title: i18n("Fine-tune the cards")
+                    hint: panel.app.nativeStyle ? i18n("The Plasma style draws Plasma's own cards. Pick another style to fine-tune them.") : ""
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        enabled: !panel.app.nativeStyle
+                        opacity: enabled ? 1 : 0.5
+                        spacing: Kirigami.Units.smallSpacing
+                        SettingRow {
+                            label: i18n("Corners")
                             Segmented {
-                                visible: !panel.app.nativeStyle
-                                options: [
-                                    { value: "all", text: i18n("All") },
-                                    { value: "light", text: i18n("Light") },
-                                    { value: "dark", text: i18n("Dark") }
-                                ]
-                                current: lookPage.themeFilter
-                                onPicked: (v) => lookPage.themeFilter = v
+                                options: [{ value: "", text: i18n("Default") }, { value: "square", text: i18n("Square") },
+                                          { value: "small", text: i18n("Small") }, { value: "round", text: i18n("Round") }]
+                                current: panel.app.lookTweaks.corners
+                                onPicked: (v) => Plasmoid.configuration.lookCorners = v
                             }
                         }
-                        Hint {
-                            visible: panel.app.nativeStyle
-                            text: i18n("The Plasma style always uses your system's colors and accent. Pick another style to use these.")
-                        }
-                        GridLayout {
-                            Layout.fillWidth: true
-                            enabled: !panel.app.nativeStyle
-                            opacity: enabled ? 1 : 0.5
-                            columns: Math.max(2, lookPage.thumbColumns - 2)
-                            columnSpacing: Kirigami.Units.smallSpacing
-                            rowSpacing: Kirigami.Units.smallSpacing
-                            Repeater {
-                                // Follow Plasma fits both lists: it's light or dark with the system.
-                                model: Palette.byLightness(Palette.THEME_ORDER, panel.app.plasmaBody.toString())
-                                    .filter(lookPage.shown)
-                                QQC2.AbstractButton {
-                                    id: swatch
-                                    required property string modelData
-                                    readonly property var th: Palette.THEMES[modelData]
-                                    readonly property bool current: panel.app.themeSetting === modelData
-                                    Layout.fillWidth: true
-                                    Layout.preferredWidth: 1     // equal columns, whatever the names
-                                    implicitHeight: Kirigami.Units.gridUnit * 1.9
-                                    hoverEnabled: true
-                                    Accessible.name: swatch.th.name
-                                    onClicked: Plasmoid.configuration.theme = modelData
-                                    background: Rectangle {
-                                        radius: panel.pRadius
-                                        color: swatch.th.body || panel.app.plasmaBody
-                                        border.width: swatch.current ? 2 : panel.pBorder
-                                        border.color: swatch.current ? panel.pAccent : panel.tint(swatch.hovered ? 0.45 : 0.15)
-                                    }
-                                    contentItem: RowLayout {
-                                        spacing: Kirigami.Units.smallSpacing
-                                        Row {
-                                            Layout.leftMargin: Kirigami.Units.smallSpacing
-                                            spacing: -Kirigami.Units.gridUnit * 0.15   // overlapping dots, like paint drops
-                                            Repeater {
-                                                model: ["cpu", "gpu", "memory", "processes"]
-                                                Rectangle {
-                                                    required property string modelData
-                                                    width: Kirigami.Units.gridUnit * 0.6; height: width
-                                                    radius: panel.pSharp ? 0 : width / 2
-                                                    color: panel.app.accentPair(swatch.modelData, modelData)[0]
-                                                    border.width: 1
-                                                    border.color: swatch.th.body || panel.app.plasmaBody
-                                                }
-                                            }
-                                        }
-                                        PlasmaComponents.Label {
-                                            textFormat: Text.PlainText
-                                            text: swatch.th.name
-                                            color: swatch.th.text || panel.app.plasmaText
-                                            font.pointSize: Kirigami.Theme.smallFont.pointSize
-                                            Layout.fillWidth: true
-                                            elide: Text.ElideRight
-                                        }
-                                        Kirigami.Icon {
-                                            opacity: swatch.current ? 1 : 0   // keeps its space, so cards never resize
-                                            source: "checkmark"
-                                            color: swatch.th.text || panel.app.plasmaText
-                                            isMask: true
-                                            Layout.preferredWidth: Kirigami.Units.iconSizes.small
-                                            Layout.preferredHeight: Kirigami.Units.iconSizes.small
-                                            Layout.rightMargin: Kirigami.Units.smallSpacing
-                                        }
-                                    }
-                                }
+                        SettingRow {
+                            label: i18n("Card")
+                            Segmented {
+                                options: [{ value: "", text: i18n("Default") }, { value: "solid", text: i18n("Solid") },
+                                          { value: "frosted", text: i18n("Frosted") }, { value: "clear", text: i18n("See-through") }]
+                                current: panel.app.lookTweaks.surface
+                                onPicked: (v) => Plasmoid.configuration.lookSurface = v
                             }
                         }
-
-                        // Fine-tune the card under any style (Bento with
-                        // square, solid cards, Glass without shadows…).
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Layout.topMargin: panel.gap
-                            PlasmaComponents.Label {
-                                textFormat: Text.PlainText
-                                text: i18n("Fine-tune")
-                                color: panel.pText
-                                font.family: panel.pFont || Kirigami.Theme.defaultFont.family
-                                font.weight: Font.DemiBold
-                                Layout.fillWidth: true
+                        SettingRow {
+                            label: i18n("Shadow")
+                            Segmented {
+                                options: [{ value: "", text: i18n("Default") }, { value: "none", text: i18n("None") },
+                                          { value: "soft", text: i18n("Soft") }]
+                                current: panel.app.lookTweaks.shadow
+                                onPicked: (v) => Plasmoid.configuration.lookShadow = v
                             }
+                        }
+                        SettingRow {
+                            label: i18n("Numbers")
+                            Segmented {
+                                options: [{ value: "", text: i18n("Default") }, { value: "light", text: i18n("Light") },
+                                          { value: "regular", text: i18n("Regular") }, { value: "semi", text: i18n("Semibold") },
+                                          { value: "bold", text: i18n("Bold") }]
+                                current: panel.app.lookTweaks.weight
+                                onPicked: (v) => Plasmoid.configuration.lookWeight = v
+                            }
+                        }
+                        SettingRow {
+                            visible: panel.app.lookTweaked
+                            label: i18n("Back to the style's own cards")
                             SButton {
-                                visible: panel.app.lookTweaked
                                 text: i18n("Reset")
-                                tip: i18n("Back to the style's own corners, card, shadow and numbers")
                                 onClicked: panel.app.resetLookTweaks()
-                            }
-                        }
-                        Hint {
-                            text: panel.app.nativeStyle
-                                ? i18n("The Plasma style draws Plasma's own cards. Pick another style to fine-tune it.")
-                                : i18n("Change the cards under any style. \"Style\" keeps what the style has.")
-                        }
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            enabled: !panel.app.nativeStyle
-                            opacity: enabled ? 1 : 0.5
-                            spacing: Kirigami.Units.smallSpacing
-                            SettingRow {
-                                label: i18n("Corners")
-                                Segmented {
-                                    options: [{ value: "", text: i18n("Style") }, { value: "square", text: i18n("Square") },
-                                              { value: "small", text: i18n("Small") }, { value: "round", text: i18n("Round") }]
-                                    current: panel.app.lookTweaks.corners
-                                    onPicked: (v) => Plasmoid.configuration.lookCorners = v
-                                }
-                            }
-                            SettingRow {
-                                label: i18n("Card")
-                                Segmented {
-                                    options: [{ value: "", text: i18n("Style") }, { value: "solid", text: i18n("Solid") },
-                                              { value: "frosted", text: i18n("Frosted") }, { value: "clear", text: i18n("See-through") }]
-                                    current: panel.app.lookTweaks.surface
-                                    onPicked: (v) => Plasmoid.configuration.lookSurface = v
-                                }
-                            }
-                            SettingRow {
-                                label: i18n("Shadow")
-                                Segmented {
-                                    options: [{ value: "", text: i18n("Style") }, { value: "none", text: i18n("None") },
-                                              { value: "soft", text: i18n("Soft") }]
-                                    current: panel.app.lookTweaks.shadow
-                                    onPicked: (v) => Plasmoid.configuration.lookShadow = v
-                                }
-                            }
-                            SettingRow {
-                                label: i18n("Numbers")
-                                Segmented {
-                                    options: [{ value: "", text: i18n("Style") }, { value: "light", text: i18n("Light") },
-                                              { value: "regular", text: i18n("Regular") }, { value: "semi", text: i18n("Semibold") },
-                                              { value: "bold", text: i18n("Bold") }]
-                                    current: panel.app.lookTweaks.weight
-                                    onPicked: (v) => Plasmoid.configuration.lookWeight = v
-                                }
                             }
                         }
                     }
                 }
             }
-
             // ================= Layout =================
             Page {
                 Section {
@@ -1099,7 +1230,6 @@ GlassTile {
                         SButton {
                             Layout.fillWidth: true
                             visible: !panel.app.editing
-                            primary: true
                             iconName: "transform-move"
                             text: i18n("Edit layout")
                             onClicked: { panel.app.showSettings = false; panel.app.editing = true; }
@@ -1166,18 +1296,19 @@ GlassTile {
                             onPicked: (v) => Plasmoid.configuration.orientation = v
                         }
                     }
-                    PlasmaComponents.Label { textFormat: Text.PlainText; text: i18n("Tile size"); color: panel.pText; Layout.topMargin: Kirigami.Units.smallSpacing }
-                    Segmented {
-                        Layout.fillWidth: true
-                        options: [
-                            { value: "auto", text: i18n("Auto") },
-                            { value: "compact", text: i18n("S") },
-                            { value: "comfortable", text: i18n("M") },
-                            { value: "large", text: i18n("L") },
-                            { value: "huge", text: i18n("XL") }
-                        ]
-                        current: panel.app.density
-                        onPicked: (v) => panel.app.setDensity(v)
+                    SettingRow {
+                        label: i18n("Tile size")
+                        Segmented {
+                            options: [
+                                { value: "auto", text: i18n("Auto") },
+                                { value: "compact", text: i18n("Small") },
+                                { value: "comfortable", text: i18n("Medium") },
+                                { value: "large", text: i18n("Large") },
+                                { value: "huge", text: i18n("Extra large") }
+                            ]
+                            current: panel.app.density
+                            onPicked: (v) => panel.app.setDensity(v)
+                        }
                     }
                 }
 
@@ -1232,15 +1363,17 @@ GlassTile {
                             }
 
                             Layout.fillWidth: true
-                            implicitHeight: rowLayout.implicitHeight + Kirigami.Units.smallSpacing * 2
-                            radius: panel.pRadius
-                            color: panel.tint(shown && available ? 0.06 : 0.02)
+                            implicitHeight: rowLayout.implicitHeight + Kirigami.Units.smallSpacing * 3
+                            color: "transparent"
+                            Rectangle {
+                                anchors { left: parent.left; right: parent.right; top: parent.top }
+                                height: 1
+                                color: panel.pLine
+                            }
 
                             RowLayout {
                                 id: rowLayout
                                 anchors.fill: parent
-                                anchors.leftMargin: Kirigami.Units.largeSpacing
-                                anchors.rightMargin: Kirigami.Units.smallSpacing
                                 spacing: Kirigami.Units.smallSpacing
 
                                 Kirigami.Icon {
@@ -1307,33 +1440,23 @@ GlassTile {
                     title: i18n("Uptime")
                     hint: i18n("How long your PC has been on, over a scene. Tip: click the tile to try the next scene.")
 
-                    // Scenes, two to a row.
-                    GridLayout {
-                        Layout.fillWidth: true
-                        columns: 2
-                        columnSpacing: Kirigami.Units.smallSpacing
-                        rowSpacing: Kirigami.Units.smallSpacing
-                        Repeater {
-                            model: [
-                                { value: "sky",    text: i18n("Sky"),    tip: i18n("Sunrise, day, sunset and stars, with the real moon and weather") },
-                                { value: "ticks",  text: i18n("Ticks"),  tip: i18n("Ticks around the edge, a seconds hand going round") },
-                                { value: "binary", text: i18n("Binary"), tip: i18n("A binary clock, with 0s and 1s raining behind it") },
-                                { value: "terminal", text: i18n("Terminal"), tip: i18n("uptime -p, in a little terminal") },
-                                { value: "pulse",  text: i18n("Pulse"),  tip: i18n("A heartbeat that races with the CPU") },
-                                { value: "mood",   text: i18n("Mood"),   tip: i18n("A face that gets sleepier the longer you stay up") },
-                                { value: "orbit",  text: i18n("Orbit"),  tip: i18n("Planets for minutes, hours, days and weeks") },
-                                { value: "aurora", text: i18n("Aurora"), tip: i18n("Soft colors drifting, in your theme") },
-                                { value: "image",  text: i18n("Picture"), tip: i18n("Your own picture") },
-                                { value: "plain",  text: i18n("Plain"),  tip: i18n("Just the numbers") }
+                    SettingRow {
+                        label: i18n("Scene")
+                        Segmented {
+                            options: [
+                                { value: "sky", text: i18n("Sky") },
+                                { value: "ticks", text: i18n("Ticks") },
+                                { value: "binary", text: i18n("Binary") },
+                                { value: "terminal", text: i18n("Terminal") },
+                                { value: "pulse", text: i18n("Pulse") },
+                                { value: "mood", text: i18n("Mood") },
+                                { value: "orbit", text: i18n("Orbit") },
+                                { value: "aurora", text: i18n("Aurora") },
+                                { value: "image", text: i18n("Picture") },
+                                { value: "plain", text: i18n("Plain") }
                             ]
-                            SButton {
-                                required property var modelData
-                                Layout.fillWidth: true
-                                text: modelData.text
-                                tip: modelData.tip
-                                checked: panel.app.uptimeOptions.scene === modelData.value
-                                onClicked: Plasmoid.configuration.uptimeScene = modelData.value
-                            }
+                            current: panel.app.uptimeOptions.scene
+                            onPicked: (v) => Plasmoid.configuration.uptimeScene = v
                         }
                     }
 
@@ -1407,13 +1530,13 @@ GlassTile {
                     }
                     SettingRow {
                         label: i18n("Font")
-                        PlasmaComponents.ComboBox {
-                            id: fontBox
-                            width: Kirigami.Units.gridUnit * 10
-                            readonly property var families: [""].concat(["pixel"], Qt.fontFamilies())
-                            model: families.map(function (f) { return f === "" ? i18n("Same as the look") : f === "pixel" ? i18n("Pixel") : f; })
-                            currentIndex: Math.max(0, families.indexOf(panel.app.uptimeOptions.font))
-                            onActivated: (i) => Plasmoid.configuration.uptimeFont = families[i]
+                        Picker {
+                            plain: true
+                            items: [""].concat(["pixel"], Qt.fontFamilies()).map(function (f) {
+                                return { key: f, name: f === "" ? i18n("Same as the look") : f === "pixel" ? i18n("Pixel") : f };
+                            })
+                            currentKey: panel.app.uptimeOptions.font
+                            onPicked: (it) => Plasmoid.configuration.uptimeFont = it.key
                         }
                     }
                     SettingRow {
@@ -1541,12 +1664,12 @@ GlassTile {
                     SettingRow {
                         label: i18n("Walks go to")
                         hint: i18n("Mix picks somewhere new each time. Weather goes out in the snow when it's snowing where you are.")
-                        PlasmaComponents.ComboBox {
-                            width: Kirigami.Units.gridUnit * 8
-                            readonly property var values: ["mix", "auto", "grass", "snow", "sand"]
-                            model: [i18n("Mix"), i18n("Weather"), i18n("The park"), i18n("The snow"), i18n("The beach")]
-                            currentIndex: Math.max(0, values.indexOf(panel.app.petOptions.ground))
-                            onActivated: (i) => Plasmoid.configuration.petGround = values[i]
+                        Segmented {
+                            options: [{ value: "mix", text: i18n("Mix") }, { value: "auto", text: i18n("Weather") },
+                                      { value: "grass", text: i18n("The park") }, { value: "snow", text: i18n("The snow") },
+                                      { value: "sand", text: i18n("The beach") }]
+                            current: panel.app.petOptions.ground
+                            onPicked: (v) => Plasmoid.configuration.petGround = v
                         }
                     }
                     SettingRow {
