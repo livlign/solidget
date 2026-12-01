@@ -66,6 +66,9 @@ GlassTile {
     // Shrink the type until everything fits the tile (the card can land in
     // anything from a 2x2 corner slot to half a 4K screen): limited by the
     // height of all rows, and by the longest value fitting its column.
+    // Small labels in capitals only where the style's details are (Pixel,
+    // Instrument); elsewhere as every other tile writes them.
+    readonly property bool capsLabels: detailStyle === "caps" || detailStyle === "readout"
     readonly property var heroList: heroes()
     readonly property var factList: facts()
     readonly property real innerW: width - pad * 2
@@ -138,8 +141,8 @@ GlassTile {
                         text: hero.modelData.kind
                         opacity: 0.55
                         font.pixelSize: Math.max(Kirigami.Theme.smallFont.pixelSize, tile.su * 0.72)
-                        font.capitalization: tile.nativeOn ? Font.MixedCase : Font.AllUppercase
-                        font.letterSpacing: tile.nativeOn ? 0 : tile.su * 0.08
+                        font.capitalization: tile.capsLabels ? Font.AllUppercase : Font.MixedCase
+                        font.letterSpacing: tile.capsLabels ? tile.su * 0.08 : 0
                     }
                     PlasmaComponents.Label {
                         text: hero.modelData.name
@@ -191,8 +194,8 @@ GlassTile {
                         text: modelData.label
                         opacity: 0.55
                         font.pixelSize: Math.max(Kirigami.Theme.smallFont.pixelSize, tile.su * 0.7)
-                        font.capitalization: tile.nativeOn ? Font.MixedCase : Font.AllUppercase
-                        font.letterSpacing: tile.nativeOn ? 0 : tile.su * 0.06
+                        font.capitalization: tile.capsLabels ? Font.AllUppercase : Font.MixedCase
+                        font.letterSpacing: tile.capsLabels ? tile.su * 0.06 : 0
                     }
                     PlasmaComponents.Label {
                         textFormat: Text.PlainText

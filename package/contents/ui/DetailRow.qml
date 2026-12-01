@@ -7,13 +7,17 @@ import org.kde.plasma.components as PlasmaComponents
 // "label ........ value" line that scales with its tile (`u`), drawn the
 // style's way (`kind`): "rows" plain, "ruled" with a thin rule above,
 // "readout" with a dotted leader in a fixed-width font (Instrument), "caps"
-// with the label in capitals (Pixel). Bento's chips are DetailChip.
+// with the label in capitals (Pixel).
 Item {
     id: row
 
     property string label
     property string value
     property color dot: "transparent"
+    // Color only ever goes on the value (a temperature's heat, a chart
+    // line's color), never on the label or as a dot before it: labels all
+    // read the same and start at the same edge.
+    property color valueColor: "transparent"
     property real u: Kirigami.Units.gridUnit
     property real maxValueWidth: Kirigami.Units.gridUnit * 12
     property string kind: "rows"
@@ -84,6 +88,7 @@ Item {
             id: valueText
             textFormat: Text.PlainText
             text: row.value
+            color: row.valueColor.a > 0 ? row.valueColor : Kirigami.Theme.textColor
             font.family: row.readout && row.family ? row.family : Kirigami.Theme.defaultFont.family
             font.pixelSize: Math.max(Kirigami.Theme.smallFont.pixelSize, row.u * 0.85)
             font.weight: Font.Medium

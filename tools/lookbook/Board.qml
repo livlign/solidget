@@ -89,6 +89,9 @@ Rectangle {
         property var specs: ({ cpu: { name: "AMD Ryzen 5 5600X", threads: 12 }, gpus: [{ name: "AMD Radeon RX 6600" }],
                                sensors: { fans: [{ label: "GPU fan", id: "none" }], gpuPowerFile: "x" } })
         property var batteryState: ({ present: false }); property real gpuWatts: root.power
+        property real powerWatts: root.power; property real powerPeak: 142
+        property var powerHistory: ({ values: root.hist(20, 14, 3) })
+        property real netTodayDown: 1.4e9; property real netTodayUp: 2.1e8
         property real cpuTempValue: 59; property var gpuTemp: ({ value: 54 }); property var nvmeTemp: ({ value: 51 })
         readonly property string tempUnit: "°C"
         property var cpuUsage: ({ value: 4 }); property var cpuFreq: ({ value: 3450 }); property var cpuHistory: ({ values: root.hist(4, 4, 1) })

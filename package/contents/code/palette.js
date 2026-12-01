@@ -76,8 +76,8 @@ function tempLevel(c) {
 //   meter:   the dial: "ring", "thick", "hairline", "ticks" or "blocks"
 //   chart:   "line", "area", "grid", "columns", "rounded", "pen" (a line and
 //            a dot, no fill) or "bars" (Pixel)
-//   details: label/value rows: "rows", "ruled", "readout" (dotted leader),
-//            "chips" (rounded tags) or "caps"
+//   details: label/value rows: "rows", "ruled", "readout" (dotted leader)
+//            or "caps"
 //   heatBar: temperature bars: "thin", "glow", "square", "hairline",
 //            "needle", "pill" or "segments"
 //   controls: media buttons: "native", "round", "keys", "squircle", "outline",
@@ -126,10 +126,10 @@ var STYLES = {
              border: 1, highlight: false, roundCaps: false, font: "", figures: "mono", figureWeight: "light",
              header: "rule", gauge: "ring", meter: "ticks", chart: "grid", details: "readout", heatBar: "needle",
              controls: "panel", today: "block", spotlight: {} },
-    bento: { name: "Bento", hint: "Soft, rounded pastel cards with big bold numbers",
-             radius: 1.9, bodyAlpha: 1.0, tint: 0.16, tintBy: "group", glow: false, shadow: true, hardShadow: false, bevel: false,
+    bento: { name: "Bento", hint: "Soft, rounded cards with big bold numbers",
+             radius: 1.9, bodyAlpha: 1.0, tint: 0, glow: false, shadow: true, hardShadow: false, bevel: false,
              border: 0, highlight: false, roundCaps: true, font: "", figures: "round", figureWeight: "semi",
-             header: "plain", gauge: "bar", meter: "thick", chart: "pen", details: "chips", heatBar: "pill",
+             header: "plain", gauge: "bar", meter: "thick", chart: "pen", details: "rows", heatBar: "pill",
              controls: "squircle", today: "rounded", spotlight: { clock: "inset", power: "alert" } },
     // edge: "neon" = a glowing outline in the tile's own color.
     neon:  { name: "Neon", hint: "Dark panes outlined in glowing light, like signs at night",
@@ -205,7 +205,7 @@ var THEMES = {
                  palette: ["#22e5ff", "#ff3df2", "#7cff6b", "#ffe14d", "#a06bff", "#ff8a3d"] },
     graphite:  { name: "Graphite Amber", dark: true, body: "#111418", text: "#e6e9ed", opaque: true, edge: "#262b33",
                  palette: ["#ffb547", "#e9c891", "#ffa05c", "#7dd3fc", "#f2d39b", "#c9d1db"] },
-    // Clear inks on white; the Bento style tints each card to a pastel.
+    // Clear inks on white.
     oat:       { name: "Oat Milk",      dark: false, body: "#fffdf9", text: "#2b2622",
                  palette: ["#3b5bdb", "#0c8599", "#7048e8", "#d6336c", "#e8590c", "#b08900"] }
 };
@@ -240,12 +240,42 @@ var TILE_HUE = { cpu: 0, gpu: 1, memory: 2, network: 0, disk: 3, battery: 1, clo
 var TILE_GROUP = { clock: "life", media: "life", calendar: "life", worldclock: "life", focus: "life", uptime: "life",
                    note: "personal", quote: "personal", pet: "personal", photo: "personal" };
 var GROUP_HUE = { life: 3, personal: 5 };
+// On a light card any hue tints to a pastel. On a dark one, a color far
+// round the wheel from the card's own greys it out (yellow on navy goes
+// mud brown), so dark themes tint with the palette's two colors nearest
+// the card's hue instead: navy takes violet, espresso takes caramel.
 function groupTint(themeId, group, plasma) {
     var t = THEMES[themeId];
     var p = t && (t.palette || (themeId === "plasma" ? plasma : null));
     if (!GROUP_HUE.hasOwnProperty(group)) return "";
     if (!p) return (ACCENTS[group === "life" ? "media" : "note"] || ACCENTS.cpu)[0];
+    if (t.dark === true && t.body) {
+        var near = nearestHues(t.body, p);
+        return near[group === "life" ? 0 : 1 % near.length];
+    }
     return p[GROUP_HUE[group] % p.length];
+}
+// The palette's colors, nearest the given color's hue first. Greys and
+// greyish pastels (they tint a card grey) go last.
+function nearestHues(hex, colors) {
+    var h0 = hueOf(hex);
+    var gap = function (c) {
+        var h = hueOf(c), v = hexToRgb(c);
+        var hi = Math.max(v[0], v[1], v[2]);
+        if (h < 0 || (hi - Math.min(v[0], v[1], v[2])) / Math.max(1, hi) < 0.2) return 999;
+        var d = Math.abs(h - h0) % 360;
+        return Math.min(d, 360 - d);
+    };
+    return colors.slice().sort(function (a, b) { return gap(a) - gap(b); });
+}
+// Hue in degrees, or -1 for a grey.
+function hueOf(hex) {
+    var c = hexToRgb(hex);
+    var r = c[0] / 255, g = c[1] / 255, b = c[2] / 255;
+    var max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+    if (d < 0.01) return -1;
+    var h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return (h * 60 + 360) % 360;
 }
 
 // Follow Plasma: six hues spread around the system accent color, made

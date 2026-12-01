@@ -6,9 +6,10 @@ import org.kde.ksysguard.sensors as Sensors
 import "../code/palette.js" as Palette
 import "../code/format.js" as Fmt
 
-// GPU power draw plus every fan the system reports, with live-spinning fans.
-// On a laptop: whether the charger is plugged in, and the battery's
-// charge/drain rate when there's no GPU power reading.
+// GPU power draw, today's peak and the last minute of it, plus every fan
+// the system reports, with live-spinning fans. On a laptop: whether the
+// charger is plugged in, and the battery's charge/drain rate when there's
+// no GPU power reading.
 GlassTile {
     id: tile
     required property var app
@@ -19,7 +20,7 @@ GlassTile {
     // On a laptop, GPU watts only if the GPU reports power at all (a hybrid
     // laptop's GPU sleeps at idle and reads 0; don't flip back and forth).
     readonly property bool showGpu: !laptop || !!(app.specs.sensors && app.specs.sensors.gpuPowerFile)
-    readonly property real watts: showGpu ? app.gpuWatts : (bat.watts || 0)
+    readonly property real watts: app.powerWatts
     readonly property string chargeText: !laptop ? ""
         : bat.ac ? (bat.status === "Charging" ? i18n("Plugged in · charging") : i18n("Plugged in"))
         : i18n("On battery")
@@ -27,8 +28,10 @@ GlassTile {
     title: i18n("Power & fans")
     subtitle: wide && showGpu && app.specs.gpus && app.specs.gpus.length ? i18n("GPU board power")
         : wide && laptop ? i18n("Battery draw") : ""
-    // Fan rows that fit under the number (and the charger line, on a laptop).
-    readonly property int fanRows: Math.max(laptop ? 0 : 1, Math.floor((height - pad * 2 - u * (wide ? 2 : 5.4) - (laptop ? u * 1.8 : 0)) / (u * 1.7)))
+    // Fan rows that fit under the number, its peak and a short chart (and
+    // the charger line, on a laptop); the chart takes what's left.
+    readonly property real chartRoom: u * 2.6
+    readonly property int fanRows: Math.max(laptop ? 0 : 1, Math.floor((height - pad * 2 - u * (wide ? 2 : 6.4) - chartRoom - (laptop ? u * 1.8 : 0)) / (u * 1.7)))
     accent: app.accent("power")
     accent2: app.accent2("power")
     level: Math.min(1, watts / (showGpu ? 200 : 60))
@@ -39,31 +42,65 @@ GlassTile {
         columnSpacing: tile.u * 1.5
         rowSpacing: tile.u * 0.4
 
-        RowLayout {
-            spacing: tile.u * 0.3
+        // The number, and today's peak under it.
+        ColumnLayout {
+            Layout.row: 0
+            Layout.column: 0
             Layout.alignment: Qt.AlignTop | Qt.AlignLeft
+            spacing: 0
+            RowLayout {
+                spacing: tile.u * 0.3
+                PlasmaComponents.Label {
+                    textFormat: Text.PlainText
+                    text: "⚡"
+                    visible: !tile.nativeOn   // Plasma's own widgets don't decorate numbers
+                    color: tile.accent
+                    font.pixelSize: big.size * 0.6
+                }
+                BigNumber {
+                    id: big
+                    family: tile.numberFamily
+                    figures: tile.figureFamily
+                    weight: tile.figureWeight
+                    plain: tile.nativeOn
+                    value: tile.watts
+                    unit: "W"
+                    size: Math.min(tile.figureSize, tile.height * 0.3)
+                }
+            }
             PlasmaComponents.Label {
                 textFormat: Text.PlainText
-                text: "⚡"
-                visible: !tile.nativeOn   // Plasma's own widgets don't decorate numbers
-                color: tile.accent
-                font.pixelSize: big.size * 0.6
-            }
-            BigNumber {
-                family: tile.numberFamily
-                figures: tile.figureFamily
-                weight: tile.figureWeight
-                plain: tile.nativeOn
-                id: big
-                value: tile.watts
-                unit: "W"
-                size: Math.min(tile.figureSize, tile.height * 0.3)
+                visible: tile.app.powerPeak > 0
+                text: i18n("Peak today %1 W", String(Math.round(tile.app.powerPeak)))
+                opacity: 0.6
+                font.pixelSize: Math.max(Kirigami.Theme.smallFont.pixelSize, tile.u * 0.75)
             }
         }
 
-        ColumnLayout {
+        // The last minute, along the whole tile.
+        Sparkline {
+            Layout.row: 1
+            Layout.column: 0
+            Layout.columnSpan: tile.wide ? 2 : 1
             Layout.fillWidth: true
-            Layout.alignment: Qt.AlignBottom
+            Layout.fillHeight: true
+            Layout.minimumHeight: tile.u * 1.6
+            visible: tile.watts > 0 || tile.app.powerPeak > 0
+            glow: tile.glowOn
+            liveDot: !tile.nativeOn
+            kind: tile.chartStyle
+            values: tile.app.powerHistory.values
+            maxValue: 0
+            minAutoMax: 10
+            color: tile.accent
+            colorEnd: tile.accent2
+        }
+
+        ColumnLayout {
+            Layout.row: tile.wide ? 0 : 2
+            Layout.column: tile.wide ? 1 : 0
+            Layout.fillWidth: true
+            Layout.alignment: tile.wide ? Qt.AlignTop : Qt.AlignBottom
             spacing: tile.u * 0.4
 
             // Laptop: the charger, and how long the battery lasts (or takes to fill).
@@ -113,16 +150,7 @@ GlassTile {
                     QtObject { id: rpm; property real value: 0 }
                     Connections { target: app; function onTickChanged() { rpm.value = rpmSensor.value || 0; } }
 
-                    // Bento: a chip, like every other tile's details.
-                    DetailChip {
-                        visible: tile.detailStyle === "chips"
-                        u: tile.u
-                        label: fanRow.modelData.label
-                        value: rpm.value > 0 ? Math.round(rpm.value) + " RPM" : i18n("Idle")
-                        square: tile.radius === 0
-                    }
                     FanIcon {
-                        visible: tile.detailStyle !== "chips"
                         id: fanIcon
                         rpm: rpm.value || 0
                         color: tile.accent
@@ -130,7 +158,6 @@ GlassTile {
                         Layout.preferredHeight: Layout.preferredWidth
                     }
                     PlasmaComponents.Label {
-                        visible: tile.detailStyle !== "chips"
                         textFormat: Text.PlainText
                         text: fanRow.modelData.label
                         opacity: 0.6
@@ -139,7 +166,6 @@ GlassTile {
                         elide: Text.ElideRight
                     }
                     PlasmaComponents.Label {
-                        visible: tile.detailStyle !== "chips"
                         textFormat: Text.PlainText
                         text: rpm.value > 0 ? Math.round(rpm.value) + " RPM" : i18n("Idle")
                         font.pixelSize: Math.max(Kirigami.Theme.smallFont.pixelSize, tile.u * 0.85)

@@ -26,7 +26,7 @@ GlassTile {
     readonly property int rows: Math.max(1, Math.ceil(count / cols))
     // Bento: each cell a little jar that fills from the bottom with its
     // load, in the tile's color; elsewhere a heat-colored glow.
-    readonly property bool jars: detailStyle === "chips"
+    readonly property bool jars: !!look && look.style === "bento"
 
     title: i18n("Cores")
     subtitle: count ? i18n("%1 threads", count) : ""

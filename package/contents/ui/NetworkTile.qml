@@ -19,6 +19,8 @@ GlassTile {
     // Glow follows how busy the link is, on a log scale up to ~100 MB/s.
     level: Math.min(1, Math.log(1 + (app.netDown.value + app.netUp.value) / 1024) / Math.log(1 + 100 * 1024))
 
+    // Today's totals beside the rates, when the tile is wide enough.
+    readonly property bool showToday: width > u * 18
     // Wi-Fi signal strength, 0-100 (0 on Ethernet).
     readonly property real signal: app.onWifi ? app.netSignal.value || 0 : 0
 
@@ -34,7 +36,7 @@ GlassTile {
 
         GridLayout {
             Layout.fillWidth: true
-            columns: tile.width > tile.u * 13 ? 2 : 1
+            columns: tile.width > tile.u * 13 ? (tile.showToday ? 3 : 2) : 1
             columnSpacing: tile.u * 1.5
             rowSpacing: 0
 
@@ -62,6 +64,35 @@ GlassTile {
                         text: parts.n
                         unit: parts.unit
                         size: Math.min(tile.u * 2.6, tile.height * 0.16)
+                    }
+                }
+            }
+
+            // Today's totals, under the signal bars.
+            ColumnLayout {
+                visible: tile.showToday
+                Layout.fillWidth: true
+                Layout.alignment: Qt.AlignRight | Qt.AlignBottom
+                spacing: 0
+                PlasmaComponents.Label {
+                    textFormat: Text.PlainText
+                    Layout.fillWidth: true
+                    horizontalAlignment: Text.AlignRight
+                    text: i18n("Today")
+                    opacity: 0.6
+                    font.pixelSize: Math.max(Kirigami.Theme.smallFont.pixelSize, tile.u * 0.62)
+                }
+                Repeater {
+                    model: [{ arrow: "↓", bytes: app.netTodayDown, color: tile.downColor },
+                            { arrow: "↑", bytes: app.netTodayUp, color: tile.upColor }]
+                    PlasmaComponents.Label {
+                        required property var modelData
+                        textFormat: Text.StyledText
+                        Layout.fillWidth: true
+                        horizontalAlignment: Text.AlignRight
+                        text: "<font color=\"" + modelData.color + "\">" + modelData.arrow + "</font> " + app.bytesText(modelData.bytes)
+                        font.pixelSize: Math.max(Kirigami.Theme.smallFont.pixelSize, tile.u * 0.62)
+                        font.features: { "tnum": 1 }
                     }
                 }
             }

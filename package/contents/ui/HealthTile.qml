@@ -32,7 +32,6 @@ GaugeTile {
     // The glow means trouble here, not load.
     level: 1 - score / 100
 
-    readonly property color okDot: Qt.rgba(accent.r, accent.g, accent.b, 0.55)
     function line(c) {
         switch (c.id) {
         case "driveFailing":    return { label: c.name, value: i18n("Failing") };
@@ -58,7 +57,8 @@ GaugeTile {
     }
     details: list.map(function (c) {
         var l = line(c);
-        l.dot = c.ok ? tile.okDot : c.cost >= 10 ? "#f43f5e" : "#f59e0b";
+        // Fine reads plain; a problem reads amber, a serious one red.
+        if (!c.ok) l.valueColor = c.cost >= 10 ? "#f43f5e" : "#f59e0b";
         return l;
     })
 }

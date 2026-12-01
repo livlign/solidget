@@ -50,11 +50,11 @@ GlassTile {
 
     // Bento: the weather sits in its own colored card inside the ink clock.
     readonly property bool weatherInset: spot === "inset" && side
-    // Text on that card: near-black on a bright color, white otherwise
-    // (by how bright the color looks, not its lightness: purple is dark).
-    // A deeper shade of the card's own tint, so the two read as one piece.
-    readonly property color insetColor: Qt.tint(baseColor, Qt.rgba(tintColor.r, tintColor.g, tintColor.b, dark ? 0.45 : 0.4))
-    readonly property color insetText: Palette.inkOn(Qt.rgba(insetColor.r, insetColor.g, insetColor.b, 1).toString())
+    // A shade lifted off the clock's own card, in the card's ink: one
+    // piece with it, and no clash with the colors (a bright hue mixed into
+    // a dark card goes muddy).
+    readonly property color insetColor: Qt.tint(baseColor, Qt.rgba(inkColor.r, inkColor.g, inkColor.b, dark ? 0.09 : 0.06))
+    readonly property color insetText: inkColor
     // Instrument: the seconds, small, in the tile's color.
     readonly property bool showSeconds: monoFigures && !nativeOn
     // Glass: gradient digits.
@@ -185,8 +185,6 @@ GlassTile {
             height: tile.topH
             width: tile.weatherW
             radius: tile.radius * 0.75
-            // A soft tint of the clock's color, not the color itself: a
-            // pastel inside a pastel card (dark gold read as mustard).
             color: tile.insetColor
             Kirigami.Theme.inherit: false
             Kirigami.Theme.textColor: tile.insetText

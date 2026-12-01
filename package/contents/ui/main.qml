@@ -361,6 +361,38 @@ PlasmoidItem {
     readonly property alias upHistory: upHistory
     readonly property alias readHistory: readHistory
     readonly property alias writeHistory: writeHistory
+    History { id: powerHistory }
+    readonly property alias powerHistory: powerHistory
+
+    // Today's peak power and network totals. Saved at most once a minute,
+    // so they survive Plasma restarting; they start over at midnight.
+    property real powerPeak: 0
+    property real netTodayDown: 0
+    property real netTodayUp: 0
+    property string statsDay: ""
+    // What the Power tile shows: the GPU's draw, or on a laptop without a
+    // GPU reading, the battery's.
+    readonly property real powerWatts: !batteryState.present || (specs.sensors && specs.sensors.gpuPowerFile)
+        ? gpuWatts : (batteryState.watts || 0)
+    function trackStats() {
+        var day = Qt.formatDate(new Date(), "yyyy-MM-dd");
+        var c = Plasmoid.configuration;
+        if (statsDay === "" && c.statsDay === day) {
+            powerPeak = c.powerPeak; netTodayDown = c.netTodayDown; netTodayUp = c.netTodayUp;
+        } else if (day !== statsDay && statsDay !== "") {
+            powerPeak = 0; netTodayDown = 0; netTodayUp = 0;
+        }
+        statsDay = day;
+        powerHistory.push(powerWatts);
+        if (powerWatts > powerPeak) powerPeak = powerWatts;
+        // Rates are bytes a second, sampled once a second.
+        netTodayDown += netDown.value || 0;
+        netTodayUp += netUp.value || 0;
+        if (tick % 60 === 0) {
+            c.statsDay = statsDay; c.powerPeak = powerPeak;
+            c.netTodayDown = netTodayDown; c.netTodayUp = netTodayUp;
+        }
+    }
 
     // One shared tick: sensors report whenever they like, but tiles only see
     // new values here, all at once. Plasma redraws the whole window for any
@@ -432,6 +464,7 @@ PlasmoidItem {
             upHistory.push(netUp.value);
             readHistory.push(diskRead.value);
             writeHistory.push(diskWrite.value);
+            root.trackStats();
             root.focusTick();
             root.tick++;
             if (root.tick >= root.updateDelay && root.tick % 3600 === root.updateDelay % 3600) root.checkForUpdate();

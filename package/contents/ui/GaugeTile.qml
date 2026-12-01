@@ -8,7 +8,8 @@ import org.kde.kirigami as Kirigami
 //            wide (≥ 1.5:1):  [dial] [details over a chart that fills the rest]
 //            square / tall:   dial on top, details below, chart in what's left
 //   "bar" / "hp": a big number over a bar ("hp": in segments, like a game's
-//            health bar), then details and the chart; side by side when wide
+//            health bar), then details and the chart. Wide: number and
+//            details side by side on top, the chart along the whole bottom
 GlassTile {
     id: tile
 
@@ -30,14 +31,10 @@ GlassTile {
     // the number doesn't.
     readonly property string gauge: !look || !look.gauge ? "ring" : look.gauge
     readonly property bool barMode: gauge === "bar" || gauge === "hp"
-    readonly property bool chips: detailStyle === "chips"
     readonly property bool sideBySide: width >= height * 1.5
-    readonly property real rowH: u * (chips ? 1.75 : 1.45)
+    readonly property real rowH: u * 1.45
     readonly property real gap: u * 0.3
-    // Rows stack; chips flow, onto as many lines as they need at this width.
-    readonly property int chipLines: chips && details.length ? Math.max(1, Math.round((chipFlow.implicitHeight + chipFlow.spacing) / (chipH + chipFlow.spacing))) : 0
-    readonly property real chipH: Math.max(Kirigami.Units.gridUnit * 1.2, u * 1.45)
-    readonly property int detailSlots: chips ? chipLines : details.length
+    readonly property int detailSlots: details.length
     // Square / tall: the ring leaves room for two details below it.
     readonly property real ringSize: sideBySide
         ? Math.min(body.height, body.width * 0.42)
@@ -56,13 +53,21 @@ GlassTile {
     readonly property real slotH: slotRowCount * slotSize + (slotRowCount - 1) * slotGap
     readonly property real barH: Math.max(4, u * (gauge === "hp" ? 0.7 : 0.45))
     readonly property real leadW: barMode ? (sideBySide ? body.width * 0.42 : body.width) : ringSize
-    readonly property real leadH: barMode ? (sideBySide ? body.height : headH) : ringSize
+    readonly property real leadH: barMode ? (sideBySide && !floor ? body.height : headH) : ringSize
+
+    // Wide, in bar mode: number and details share the top, and the chart
+    // runs along the whole bottom instead of sitting in a corner.
+    readonly property bool floor: barMode && sideBySide && history !== null
+    readonly property int floorRows: Math.min(detailSlots, Math.max(1, Math.floor(Math.max(headH, body.height * 0.45) / rowH + 0.01)))
+    readonly property real topH: Math.max(headH, floorRows * rowH)
+    readonly property real floorH: body.height - topH - gap * 2
 
     // Space left for details + chart, in the column beside or below the lead.
-    readonly property real restH: sideBySide ? body.height : body.height - leadH - gap
+    readonly property real restH: floor ? topH : sideBySide ? body.height : body.height - leadH - gap
     readonly property real restW: sideBySide ? body.width - leadW - u * 1.2 : body.width
-    readonly property bool showChart: history !== null && restH - rowH * Math.min(detailSlots, 2) > u * 2.5
-    readonly property int detailRows: Math.max(0, Math.min(detailSlots,
+    readonly property bool showChart: floor ? floorH > u * 2
+        : history !== null && restH - rowH * Math.min(detailSlots, 2) > u * 2.5
+    readonly property int detailRows: floor ? floorRows : Math.max(0, Math.min(detailSlots,
         Math.floor((restH - (showChart ? u * 2.5 : 0)) / rowH + 0.01)))
     // The dial's stroke, by the style's meter.
     readonly property real ringThickness: meterStyle === "hairline" ? Math.max(1.5, ringSize * 0.018)
@@ -153,7 +158,7 @@ GlassTile {
                 segments: tile.gauge === "hp" ? 10 : 0
                 rounded: tile.look ? tile.look.roundCaps : true
             }
-            Item { visible: tile.sideBySide; Layout.fillHeight: true }
+            Item { visible: tile.sideBySide && !tile.floor; Layout.fillHeight: true }
         }
 
         ColumnLayout {
@@ -164,7 +169,7 @@ GlassTile {
             spacing: 0
 
             Repeater {
-                model: tile.chips ? [] : tile.details.slice(0, tile.detailRows)
+                model: tile.details.slice(0, tile.detailRows)
                 DetailRow {
                     required property var modelData
                     Layout.preferredHeight: tile.rowH
@@ -173,51 +178,42 @@ GlassTile {
                     label: modelData.label
                     value: modelData.value
                     dot: modelData.dot || "transparent"
+                    valueColor: modelData.valueColor || "transparent"
                     kind: tile.detailStyle
                     family: tile.figureFamily
                 }
             }
-            // Bento: the details as chips, each with its label (a bare
-            // "26 GiB" says nothing). Fewer chips on a narrow tile; they
-            // wrap onto a second line rather than drop their labels.
-            Flow {
-                id: chipFlow
-                visible: tile.chips && tile.detailRows > 0
-                Layout.fillWidth: true
-                Layout.preferredHeight: implicitHeight
-                spacing: tile.u * 0.3
-                Repeater {
-                    model: tile.chips ? tile.details.slice(0, tile.restW > tile.u * 20 ? 3 : 2) : []
-                    DetailChip {
-                        required property var modelData
-                        u: tile.u
-                        label: modelData.label
-                        value: modelData.value
-                        dot: modelData.dot || "transparent"
-                        square: tile.radius === 0
-                    }
-                }
-            }
 
-            Sparkline {
-                visible: tile.showChart
+            Chart {
+                visible: tile.showChart && !tile.floor
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 Layout.topMargin: tile.u * 0.3
-                glow: tile.glowOn
-                liveDot: !tile.nativeOn
-                kind: tile.chartStyle
-                values: tile.history || []
-                values2: tile.history2 || []
-                maxValue: tile.historyMax
-                minAutoMax: tile.historyMinMax
-                sqrtScale: tile.historySqrt
-                color: tile.accent
-                colorEnd: (tile.history2 || []).length ? tile.accent : tile.accent2
-                color2: tile.accent2
             }
 
-            Item { visible: !tile.showChart; Layout.fillHeight: true }
+            Item { visible: !tile.showChart || tile.floor; Layout.fillHeight: true }
         }
+
+        Chart {
+            visible: tile.showChart && tile.floor
+            x: 0
+            y: tile.topH + tile.gap * 2
+            width: body.width
+            height: Math.max(0, tile.floorH)
+        }
+    }
+
+    component Chart: Sparkline {
+        glow: tile.glowOn
+        liveDot: !tile.nativeOn
+        kind: tile.chartStyle
+        values: tile.history || []
+        values2: tile.history2 || []
+        maxValue: tile.historyMax
+        minAutoMax: tile.historyMinMax
+        sqrtScale: tile.historySqrt
+        color: tile.accent
+        colorEnd: (tile.history2 || []).length ? tile.accent : tile.accent2
+        color2: tile.accent2
     }
 }

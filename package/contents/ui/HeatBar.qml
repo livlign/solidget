@@ -25,7 +25,7 @@ ColumnLayout {
     property string family: ""
     // For readings that aren't heat (Bluetooth batteries): where the
     // Instrument scale ends, whether to draw the bar at all (it keeps its
-    // space), and whether the readout gets its colored square.
+    // space), and whether the value takes the heat's color.
     property color scaleEnd: Palette.heat(1)
     property bool showBar: true
     property bool showDot: true
@@ -40,7 +40,7 @@ ColumnLayout {
         u: bar.u
         label: bar.label
         value: bar.valueText
-        dot: bar.showDot ? bar.hotColor : "transparent"
+        valueColor: bar.showDot ? bar.hotColor : "transparent"
         kind: "readout"
         family: bar.family
     }

@@ -158,6 +158,23 @@
     <entry name="updateDismissed" type="String">
       <default></default>
     </entry>
+    <!-- Now playing: the last song seen, as JSON {track, artist, player} -->
+    <entry name="mediaLast" type="String">
+      <default></default>
+    </entry>
+    <!-- Today's peak power and network totals, kept across restarts -->
+    <entry name="statsDay" type="String">
+      <default></default>
+    </entry>
+    <entry name="powerPeak" type="Double">
+      <default>0</default>
+    </entry>
+    <entry name="netTodayDown" type="Double">
+      <default>0</default>
+    </entry>
+    <entry name="netTodayUp" type="Double">
+      <default>0</default>
+    </entry>
     <!-- Clock format: 12 or 24; empty = follow the region setting -->
     <entry name="clockFormat" type="String">
       <default></default>

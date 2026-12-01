@@ -18,7 +18,7 @@ GaugeTile {
         app.gpuVramTotal.value > 0
             ? { label: i18n("VRAM"), value: app.bytesText(app.gpuVramUsed.value) + " / " + app.bytesText(app.gpuVramTotal.value, 0) }
             : { label: i18n("Memory"), value: i18n("Shared") },
-        { label: i18n("Temperature"), value: app.tempText(app.gpuTemp.value), dot: app.tempColor(app.gpuTemp.value) },
+        { label: i18n("Temperature"), value: app.tempText(app.gpuTemp.value), valueColor: app.tempColor(app.gpuTemp.value) },
         { label: i18n("Power"), value: app.gpuWatts > 0 ? Math.round(app.gpuWatts) + " W" : "–" }
     ]
 }

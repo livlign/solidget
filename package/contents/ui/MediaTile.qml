@@ -5,6 +5,7 @@ import QtQuick.Effects
 import org.kde.kirigami as Kirigami
 import org.kde.plasma.components as PlasmaComponents
 import org.kde.plasma.private.mpris as Mpris
+import org.kde.plasma.plasmoid
 
 // Whatever is playing (Spotify, a browser tab, VLC, …) via Plasma's MPRIS
 // model, with cover art, progress and controls.
@@ -208,13 +209,86 @@ GlassTile {
         }
     }
 
-    PlasmaComponents.Label {
-        textFormat: Text.PlainText
+    // The last song seen, so an empty tile can say what was on. Saved only
+    // when the song changes.
+    property var lastSong: {
+        try { return JSON.parse(Plasmoid.configuration.mediaLast || "{}"); } catch (e) { return {}; }
+    }
+    readonly property string songKey: hasPlayer ? player.track + "\n" + (player.artist || "") : ""
+    onSongKeyChanged: rememberSong()
+    function rememberSong() {
+        if (!hasPlayer || player.track === lastSong.track) return;
+        lastSong = { track: player.track, artist: player.artist || "", player: player.identity || "" };
+        Plasmoid.configuration.mediaLast = JSON.stringify(lastSong);
+    }
+    // Players that are open but have nothing loaded: offer to bring one up.
+    readonly property var idlePlayers: players.filter(function (p) {
+        return !hasTrack(p) && p.container && p.container.canRaise && (p.identity || "") !== "";
+    }).slice(0, 2)
+
+    // Empty: what was on last, and the players you could go back to.
+    ColumnLayout {
         anchors.centerIn: parent
+        width: Math.min(parent.width, tile.u * 22)
         visible: !tile.hasPlayer
-        text: i18n("Nothing playing")
-        opacity: 0.55
-        font.pixelSize: Math.max(Kirigami.Theme.defaultFont.pixelSize, tile.u)
+        spacing: tile.u * 0.3
+        PlasmaComponents.Label {
+            textFormat: Text.PlainText
+            Layout.alignment: Qt.AlignHCenter
+            text: i18n("Nothing playing")
+            opacity: 0.7
+            font.pixelSize: Math.max(Kirigami.Theme.defaultFont.pixelSize, tile.u)
+        }
+        PlasmaComponents.Label {
+            textFormat: Text.PlainText
+            visible: !!tile.lastSong.track && !tile.app.masked && tile.height > tile.u * 7
+            Layout.fillWidth: true
+            horizontalAlignment: Text.AlignHCenter
+            text: tile.lastSong.artist ? i18n("Last: %1, %2", tile.lastSong.track, tile.lastSong.artist)
+                                       : i18n("Last: %1", tile.lastSong.track || "")
+            opacity: 0.5
+            elide: Text.ElideRight
+            font.pixelSize: Math.max(Kirigami.Theme.smallFont.pixelSize, tile.u * 0.75)
+        }
+        Flow {
+            visible: tile.idlePlayers.length > 0 && tile.height > tile.u * 8
+            Layout.alignment: Qt.AlignHCenter
+            Layout.topMargin: tile.u * 0.3
+            spacing: tile.u * 0.4
+            Repeater {
+                model: tile.idlePlayers
+                QQC2.AbstractButton {
+                    id: openBtn
+                    required property var modelData
+                    hoverEnabled: true
+                    leftPadding: tile.u * 0.7
+                    rightPadding: tile.u * 0.7
+                    implicitHeight: tile.u * 1.8
+                    Accessible.name: openLabel.text
+                    onClicked: modelData.container.Raise()
+                    background: Rectangle {
+                        radius: tile.radius > 0 ? Math.min(height / 2, tile.u * 0.5) : 0
+                        color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, openBtn.hovered ? 0.1 : 0)
+                        border.width: 1
+                        border.color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, openBtn.hovered ? 0.35 : 0.18)
+                    }
+                    contentItem: RowLayout {
+                        spacing: tile.u * 0.35
+                        Kirigami.Icon {
+                            source: openBtn.modelData.iconName || "media-default-album"
+                            Layout.preferredWidth: tile.u * 0.95
+                            Layout.preferredHeight: tile.u * 0.95
+                        }
+                        PlasmaComponents.Label {
+                            id: openLabel
+                            textFormat: Text.PlainText
+                            text: i18n("Open %1", openBtn.modelData.identity)
+                            font.pixelSize: Math.max(Kirigami.Theme.smallFont.pixelSize, tile.u * 0.8)
+                        }
+                    }
+                }
+            }
+        }
     }
 
     Item {
