@@ -1,5 +1,31 @@
 # What's new
 
+## 0.11.0
+
+- **Settings, redrawn.** No more stacks of cards and rows of pill
+  buttons: every tab is a calm list, with labels on the left, values on
+  the right and thin lines between. Each choice opens a small menu, only
+  Done is filled, and the tabs spread across the top. The Look tab shows
+  what you're wearing, then Ready-made look, Style and Colors as slim
+  picture dropdowns that fit any number of choices. Picking a style no
+  longer folds the section away.
+- **Charts along the bottom.** On wide CPU, GPU, Memory and Storage tiles
+  in Bento, Plasma, Flat, Brutal and Pixel, the chart runs along the
+  whole bottom instead of sitting in a corner.
+- **More to read.** Power & fans shows today's peak and the last minute
+  of power. Network shows how much you've downloaded and uploaded today.
+  Both survive a restart and start over at midnight.
+- **Readouts that line up.** Bento's details are plain rows like every
+  other style's. Colors go on values only (a temperature's heat, Storage's
+  read and write in their lines' colors), so every label starts at the
+  same edge.
+- **Bento, plainer.** Dark colors no longer tint cards a muddy brown, and
+  all cards are the same color; the clock's weather sits on a lighter
+  shade of its card.
+- **Empty states that help.** An empty note offers a few ways to start.
+  When nothing's playing, Now playing shows the last song and can bring
+  an open player back to the front.
+
 ## 0.10.7
 
 - **Now playing finds your song.** After a browser tab stops playing, the
