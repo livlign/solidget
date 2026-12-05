@@ -47,7 +47,7 @@ GlassTile {
     }
     Component.onCompleted: refresh()
     // Check hourly; only fetches again on a new day.
-    Connections { target: app; function onTickChanged() { if (app.tick % 3600 === 0) tile.refresh(); } }
+    Connections { target: app; function onTickChanged() { if (app.everySec(3600)) tile.refresh(); } }
 
     // The photo fills the whole card (masked to its rounded shape), with the
     // caption on a dark gradient at the bottom.

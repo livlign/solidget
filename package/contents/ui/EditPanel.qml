@@ -1809,6 +1809,19 @@ GlassTile {
 
                 // What's missing on this system, and how to get it.
                 Section {
+                    title: i18n("Refresh")
+                    SettingRow {
+                        label: i18n("Update readings")
+                        hint: i18n("Every 2 seconds, Plasma redraws half as often and uses less CPU. Seconds on clocks then move in steps of 2.")
+                        Segmented {
+                            options: [{ value: 1, text: i18n("Every second") }, { value: 2, text: i18n("Every 2 s") }]
+                            current: panel.app.tickSec
+                            onPicked: (v) => Plasmoid.configuration.updateSeconds = v
+                        }
+                    }
+                }
+
+                Section {
                     id: sysCheck
                     title: i18n("System check")
                     readonly property var specs: panel.app.specs

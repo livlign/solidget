@@ -114,6 +114,11 @@
     <entry name="petCare" type="String">
       <default></default>
     </entry>
+    <!-- Seconds between updates of every reading: 1 or 2. 2 halves the
+         redraws, so Plasma uses about half the CPU. -->
+    <entry name="updateSeconds" type="Int">
+      <default>1</default>
+    </entry>
     <!-- Focus timer lengths in minutes -->
     <entry name="focusMinutes" type="Int">
       <default>25</default>

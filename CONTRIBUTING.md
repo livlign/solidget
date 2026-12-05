@@ -23,7 +23,9 @@ See errors: `journalctl --user -u plasma-plasmashell -f | grep -i solidget`
 
 1. **Keep it light.** Plasma redraws the whole widget whenever anything
    changes. So:
-   - Update on the shared 1-second `app.tick`, not with your own fast timers.
+   - Update on the shared `app.tick` (every 1 or 2 seconds, see
+     `app.tickSec`), not with your own fast timers. For anything timed in
+     seconds, use `app.elapsedSec` or `app.everySec()`, never tick counts.
    - No animations that run forever.
    - No `Canvas` for things that change often. Use `Shape` or `Rectangle`.
 2. **Private by default.** Anything that could identify someone (computer

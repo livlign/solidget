@@ -190,13 +190,13 @@ GlassTile {
     property string place: "home"        // home | out
     property string fx: ""               // hearts | bubbles | drops | sparkles | pee
     property string toy: "ball"
-    property int playedAt: -1000         // app.tick when the last game ended
-    readonly property bool excited: app.tick - playedAt < 120
+    property int playedAt: -1000         // app.elapsedSec when the last game ended
+    readonly property bool excited: app.elapsedSec - playedAt < 120
     // Runs down while awake (faster when running about, and at night) and
     // fills up again asleep. Naps only come once it's low.
     property real energy: 0.8
     readonly property bool tired: energy < 0.45
-    property int noticedAt: -1000        // app.tick when it last came over to the mouse
+    property int noticedAt: -1000        // app.elapsedSec when it last came over to the mouse
     property bool inTub: false
     property string treat: ""            // a treat on its way to the mouth, or being eaten
     property real treatFall: 1           // 0 = up out of sight, 1 = at the mouth
@@ -398,9 +398,9 @@ GlassTile {
     // The mouse comes over: the pet comes to see you (now and then, and not
     // when it's busy with something, or fast asleep).
     function noticeYou(px) {
-        if (job || place !== "home" || stage.width <= 0 || mood === "hot" || app.tick - noticedAt < 20) return;
+        if (job || place !== "home" || stage.width <= 0 || mood === "hot" || app.elapsedSec - noticedAt < 20) return;
         if (asleep && Math.random() < 0.7) return;
-        noticedAt = app.tick;
+        noticedAt = app.elapsedSec;
         var d = 0.85 + Math.random() * 0.15;
         startPlan([{ go: onFloor(posAt(Math.max(0, Math.min(1, px / stage.width))), d), d: d, run: excited || mood !== "calm" },
                    { act: Math.random() < 0.6 ? "wag" : "beg", frames: 10 }]);
@@ -655,7 +655,7 @@ GlassTile {
             steps.push({ act: "wag", frames: 14, fx: "hearts" }, { call: "donePlaying" });
         plan = steps.concat(plan);
     }
-    function donePlaying() { playedAt = app.tick; }
+    function donePlaying() { playedAt = app.elapsedSec; }
 
     // Playing on its own: a toy from the basket (or the one lying about),
     // tossed, nudged and chased a few times, then left where it lands.
@@ -817,7 +817,7 @@ GlassTile {
         // The sky outside (and the nerd room's clock), worked out again once a minute.
         property int minute: 0
         readonly property date clock: { stage.minute; return new Date(); }
-        Connections { target: tile.app; function onTickChanged() { if (tile.app.tick % 60 === 0) stage.minute++; } }
+        Connections { target: tile.app; function onTickChanged() { if (tile.app.everySec(60)) stage.minute++; } }
         readonly property var sky: {
             stage.minute;   // re-run every minute
             var w = tile.app.weather, d = w && w.ready && w.daily.length ? w.daily[0] : null;
