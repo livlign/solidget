@@ -314,35 +314,35 @@ PlasmoidItem {
 
     // ---- Live sensors (ksystemstats) -------------------------------------
 
-    Sensors.Sensor { id: cpuUsageS;     sensorId: "cpu/all/usage";               updateRateLimit: 1000 }
+    Sensors.Sensor { id: cpuUsageS;     sensorId: "cpu/all/usage";               updateRateLimit: root.tickMs }
     Sensors.Sensor { id: cpuFreqS;      sensorId: "cpu/all/averageFrequency";    updateRateLimit: 2000 }
     Sensors.Sensor { id: cpuTempAvgS;   sensorId: "cpu/all/averageTemperature";  updateRateLimit: 2000 }
     Sensors.Sensor { id: cpuTempMaxS;   sensorId: "cpu/all/maximumTemperature";  updateRateLimit: 2000 }
-    Sensors.Sensor { id: gpuUsageS;     sensorId: "gpu/all/usage";               updateRateLimit: 1000 }
+    Sensors.Sensor { id: gpuUsageS;     sensorId: "gpu/all/usage";               updateRateLimit: root.tickMs }
     Sensors.Sensor { id: gpuVramUsedS;  sensorId: "gpu/all/usedVram";            updateRateLimit: 2000 }
     Sensors.Sensor { id: gpuVramTotalS; sensorId: "gpu/all/totalVram";           updateRateLimit: 10000 }
     // Laptops can have two GPUs; read both and show the hotter one and the
     // total power. gpuIds comes from specs.py (what ksystemstats offers).
     readonly property var gpuIds: specs.sensors && specs.sensors.gpuIds && specs.sensors.gpuIds.length ? specs.sensors.gpuIds : ["gpu0"]
     Sensors.Sensor { id: gpuTempS;      sensorId: "gpu/" + root.gpuIds[0] + "/temperature"; updateRateLimit: 2000 }
-    Sensors.Sensor { id: gpuPowerS;     sensorId: "gpu/" + root.gpuIds[0] + "/power";       updateRateLimit: 1000 }
+    Sensors.Sensor { id: gpuPowerS;     sensorId: "gpu/" + root.gpuIds[0] + "/power";       updateRateLimit: root.tickMs }
     Sensors.Sensor { id: gpuTemp2S;     sensorId: root.gpuIds.length > 1 ? "gpu/" + root.gpuIds[1] + "/temperature" : ""; updateRateLimit: 2000 }
-    Sensors.Sensor { id: gpuPower2S;    sensorId: root.gpuIds.length > 1 ? "gpu/" + root.gpuIds[1] + "/power" : "";       updateRateLimit: 1000 }
+    Sensors.Sensor { id: gpuPower2S;    sensorId: root.gpuIds.length > 1 ? "gpu/" + root.gpuIds[1] + "/power" : "";       updateRateLimit: root.tickMs }
     Sensors.Sensor { id: memUsedS;      sensorId: "memory/physical/used";        updateRateLimit: 2000 }
     Sensors.Sensor { id: memTotalS;     sensorId: "memory/physical/total";       updateRateLimit: 10000 }
     Sensors.Sensor { id: swapUsedS;     sensorId: "memory/swap/used";            updateRateLimit: 5000 }
     Sensors.Sensor { id: swapTotalS;    sensorId: "memory/swap/total";           updateRateLimit: 10000 }
     Sensors.Sensor { id: memCacheS;     sensorId: "memory/physical/cache";       updateRateLimit: 5000 }
-    Sensors.Sensor { id: netDownS;      sensorId: "network/all/download";        updateRateLimit: 1000 }
-    Sensors.Sensor { id: netUpS;        sensorId: "network/all/upload";          updateRateLimit: 1000 }
+    Sensors.Sensor { id: netDownS;      sensorId: "network/all/download";        updateRateLimit: root.tickMs }
+    Sensors.Sensor { id: netUpS;        sensorId: "network/all/upload";          updateRateLimit: root.tickMs }
     Sensors.Sensor { id: netNameS;      sensorId: specs.sensors && specs.sensors.netIface ? "network/" + specs.sensors.netIface + "/network" : "";     updateRateLimit: 30000 }
     // Wi-Fi only: 0-100 %, from NetworkManager.
     Sensors.Sensor { id: netSignalS;    sensorId: root.onWifi ? "network/" + specs.sensors.netIface + "/signal" : ""; updateRateLimit: 5000 }
     Sensors.Sensor { id: netIpS;        sensorId: specs.sensors && specs.sensors.netIface ? "network/" + specs.sensors.netIface + "/ipv4address" : ""; updateRateLimit: 30000 }
     Sensors.Sensor { id: diskUsedS;     sensorId: "disk/all/used";               updateRateLimit: 10000 }
     Sensors.Sensor { id: diskTotalS;    sensorId: "disk/all/total";              updateRateLimit: 10000 }
-    Sensors.Sensor { id: diskReadS;     sensorId: "disk/all/read";               updateRateLimit: 1000 }
-    Sensors.Sensor { id: diskWriteS;    sensorId: "disk/all/write";              updateRateLimit: 1000 }
+    Sensors.Sensor { id: diskReadS;     sensorId: "disk/all/read";               updateRateLimit: root.tickMs }
+    Sensors.Sensor { id: diskWriteS;    sensorId: "disk/all/write";              updateRateLimit: root.tickMs }
     Sensors.Sensor { id: nvmeTempS;     sensorId: specs.sensors ? specs.sensors.nvmeTemp : ""; updateRateLimit: 5000 }
     Sensors.Sensor { id: uptimeSensorS; sensorId: "os/system/uptime";            updateRateLimit: 30000 }
 
@@ -385,10 +385,10 @@ PlasmoidItem {
         statsDay = day;
         powerHistory.push(powerWatts);
         if (powerWatts > powerPeak) powerPeak = powerWatts;
-        // Rates are bytes a second, sampled once a second.
-        netTodayDown += netDown.value || 0;
-        netTodayUp += netUp.value || 0;
-        if (tick % 60 === 0) {
+        // Rates are bytes a second, sampled once a tick.
+        netTodayDown += (netDown.value || 0) * tickSec;
+        netTodayUp += (netUp.value || 0) * tickSec;
+        if (everySec(60)) {
             c.statsDay = statsDay; c.powerPeak = powerPeak;
             c.netTodayDown = netTodayDown; c.netTodayUp = netTodayUp;
         }
@@ -397,8 +397,19 @@ PlasmoidItem {
     // One shared tick: sensors report whenever they like, but tiles only see
     // new values here, all at once. Plasma redraws the whole window for any
     // change, so staggered updates kept it drawing nonstop (~130 fps);
-    // batched, it draws once a second plus a short transition.
+    // batched, it draws once a tick plus a short transition.
     property int tick: 0
+    // A tick is 1 s, or 2 s to halve the redraws. Anything that means
+    // "seconds" uses tickSec, elapsedSec or everySec() so it keeps real time
+    // whichever is picked, even when it's changed while running.
+    readonly property int tickSec: Plasmoid.configuration.updateSeconds === 2 ? 2 : 1
+    readonly property int tickMs: tickSec * 1000
+    property int elapsedSec: 0
+    // True on the tick that passes `offset` seconds into each `period`.
+    function everySec(period, offset) {
+        var o = offset || 0;
+        return Math.floor((elapsedSec - o) / period) !== Math.floor((elapsedSec - tickSec - o) / period);
+    }
     property var cpuUsage: ({ value: 0 })
     property var cpuFreq: ({ value: 0 })
     property var cpuTempAvg: ({ value: 0 })
@@ -452,7 +463,7 @@ PlasmoidItem {
         uptime = { value: uptimeSensorS.value };
     }
     Timer {
-        interval: 1000
+        interval: root.tickMs
         running: true
         repeat: true
         triggeredOnStart: true
@@ -466,8 +477,9 @@ PlasmoidItem {
             writeHistory.push(diskWrite.value);
             root.trackStats();
             root.focusTick();
+            root.elapsedSec += root.tickSec;
             root.tick++;
-            if (root.tick >= root.updateDelay && root.tick % 3600 === root.updateDelay % 3600) root.checkForUpdate();
+            if (root.elapsedSec >= root.updateDelay && root.everySec(3600, root.updateDelay % 3600)) root.checkForUpdate();
         }
     }
 
@@ -524,7 +536,7 @@ PlasmoidItem {
     property real gpuPowerSysfs: 0
     P5Support.DataSource {
         engine: "executable"
-        interval: 1000
+        interval: root.tickMs
         // The path comes from specs.py output; only a real amdgpu power file is read.
         readonly property string file: root.specs.sensors && /^\/sys\/class\/drm\/card\d+\/device\/hwmon\/hwmon\d+\/power1_(average|input)$/.test(root.specs.sensors.gpuPowerFile || "")
             ? root.specs.sensors.gpuPowerFile : ""
@@ -609,7 +621,7 @@ PlasmoidItem {
     // rainbow every two minutes. It moves on the shared tick, in steps too
     // small to see, so it looks smooth without redrawing more than once a
     // second.
-    QtObject { id: rgbClock; property real phase: (root.tick % 120) / 120 }
+    QtObject { id: rgbClock; property real phase: (root.elapsedSec % 120) / 120 }
     // Bundled fonts (SIL OFL; see fonts/OFL-*.txt): Silkscreen for Pixel,
     // JetBrains Mono for Instrument's readouts, Manrope for Bento's numbers.
     FontLoader { id: pixelFont; source: "../fonts/Silkscreen-Regular.ttf" }
@@ -902,10 +914,10 @@ PlasmoidItem {
         }
     }
     onTickChanged: {
-        if (tick % 600 === 5) checkUptimeRecord();
+        if (everySec(600, 5)) checkUptimeRecord();
         if (!petShown) return;
-        if (tick % 60 === 0) refreshPet();
-        if (tick % 600 === 300) { catchUpPet(nowSec()); petState = PetCare.act(petState, "", nowSec()); savePet(); }
+        if (everySec(60)) refreshPet();
+        if (everySec(600, 300)) { catchUpPet(nowSec()); petState = PetCare.act(petState, "", nowSec()); savePet(); }
     }
 
     // ---- Focus timer -----------------------------------------------------------
@@ -925,7 +937,8 @@ PlasmoidItem {
     }
     function focusTick() {
         if (!focusRunning) return;
-        if (--focusRemaining > 0) return;
+        focusRemaining = Math.max(0, focusRemaining - tickSec);
+        if (focusRemaining > 0) return;
         notify(focusPhase === "focus" ? i18n("Focus session done") : i18n("Break over"),
                focusPhase === "focus" ? i18n("Time for a %1-minute break.", Plasmoid.configuration.breakMinutes)
                                       : i18n("Ready for another %1 minutes?", Plasmoid.configuration.focusMinutes));
@@ -997,7 +1010,7 @@ PlasmoidItem {
         HoverHandler { id: hover }
 
         // The part of the widget that's on the screen, in its own coordinates.
-        // Checked once a second while editing or in Settings (the widget can
+        // Checked every tick while editing or in Settings (the widget can
         // be moved or resized meanwhile).
         function onScreen() {
             var top = full.mapToGlobal(0, 0).y;
